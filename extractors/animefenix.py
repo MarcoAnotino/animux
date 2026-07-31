@@ -164,6 +164,59 @@ class AnimeFenixExtractor(BaseAnimeExtractor):
         episode_url = f"{self.base_url}/ver/{slug}-{episode}"
         return self._stream_result(self.extract(episode_url))
 
+    @staticmethod
+    def _unwrap_server_url(target_url):
+        if target_url.startswith("//"):
+            target_url = "https:" + target_url
+        if "animepelix.net" in target_url:
+            try:
+                parsed = urllib.parse.urlparse(target_url)
+                params = urllib.parse.parse_qs(parsed.query)
+                if "id" in params:
+                    return params["id"][0]
+                if "url" in params:
+                    return params["url"][0]
+            except (TypeError, ValueError):
+                return target_url
+        return target_url
+
+    def _discover_episode_iframes(self, episode_url):
+        html = self._download_webpage(episode_url)
+        if not html:
+            raise RuntimeError(
+                "No se pudo obtener el HTML de la página del episodio."
+            )
+        main_iframes = re.findall(
+            r"<iframe[^>]+src=[\"\']([^\"\' ]+)[\"\']",
+            html,
+            flags=re.IGNORECASE,
+        )
+        script_urls = re.findall(
+            r"[\"\'](https?://(?:re\.animepelix\.net|re\.ironhentai\.com|"
+            r"www\.mp4upload\.com|voex\.sx|streamtape\.com)[^\"\' ]+)[\"\']",
+            html,
+            flags=re.IGNORECASE,
+        )
+        iframe_urls = []
+        for raw_url in main_iframes + script_urls:
+            cleaned_url = self._unwrap_server_url(raw_url.replace("\\/", "/"))
+            if cleaned_url and cleaned_url not in iframe_urls:
+                iframe_urls.append(cleaned_url)
+        if not iframe_urls:
+            raise RuntimeError("No se encontró el bloque de reproducción.")
+        return iframe_urls
+
+    def _episode_server_context(self, title_or_id, episode, dub=False):
+        if dub:
+            raise RuntimeError("AnimeFenix no ofrece doblaje en este backend.")
+        series_url = self._series_url(title_or_id)
+        slug = series_url.rstrip("/").split("/")[-1]
+        episode_url = f"{self.base_url}/ver/{slug}-{episode}"
+        return {
+            "episode_url": episode_url,
+            "iframe_urls": self._discover_episode_iframes(episode_url),
+        }
+
     def extract(self, url, match=None):
         match = match or re.match(self._VALID_URL, url)
         if not match:

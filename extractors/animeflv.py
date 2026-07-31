@@ -8,7 +8,7 @@ import subprocess
 import urllib.parse
 import urllib.request
 
-from .base import BaseAnimeExtractor, _source_id, _split_source_id
+from .base import BaseAnimeExtractor, _safe_url, _source_id, _split_source_id
 
 class AnimeFLVExtractor(BaseAnimeExtractor):
     site_name = "animeflv"
@@ -136,6 +136,25 @@ class AnimeFLVExtractor(BaseAnimeExtractor):
             return self._stream_result(
                 self._extract_matched(fallback_url, fallback_match, dub=dub)
             )
+
+    def _episode_server_context(self, title_or_id, episode, dub=False):
+        series_url = self._series_url(title_or_id, dub=dub)
+        slug = series_url.rstrip("/").rsplit("/", 1)[-1]
+        episode_url = f"{self.base_url}/ver/{slug}-{episode}"
+        iframe_urls = self._get_iframes_from_official(
+            episode_url, dub=dub
+        )
+        if not iframe_urls:
+            episode_url = f"{self.stream_base_url}/ver/{slug}-{episode}"
+            iframe_urls = self._get_iframes_from_ajax(episode_url)
+        if not iframe_urls:
+            raise RuntimeError(
+                "No se pudieron descubrir servidores para este episodio."
+            )
+        return {
+            "episode_url": episode_url,
+            "iframe_urls": iframe_urls,
+        }
 
     def extract(self, url, match=None):
         match = match or re.match(self._VALID_URL, url)
@@ -289,7 +308,9 @@ class AnimeFLVExtractor(BaseAnimeExtractor):
             with self.opener.open(req, timeout=self.request_timeout) as resp:
                 ajax_html = resp.read().decode('utf-8', errors='ignore')
         except Exception as e:
-            self._log(f"[animeflv] Error en petición AJAX a {flv_url}: {e}")
+            self._log(
+                f"[animeflv] Error en petición AJAX a {_safe_url(flv_url)}: {e}"
+            )
             return []
 
         # Parsear las URLs de los iframes (atributo encrypt en hex)

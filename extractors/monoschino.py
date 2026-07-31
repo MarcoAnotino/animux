@@ -108,6 +108,37 @@ class MonoschinoExtractor(BaseAnimeExtractor):
         episode_url = f"{self.base_url}/ver/{anime_id}-{episode}"
         return self._stream_result(self.extract(episode_url))
 
+    def _episode_server_context(self, title_or_id, episode, dub=False):
+        series_url = self._series_url(title_or_id)
+        anime_id = series_url.rstrip("/").split("/")[-1]
+        episode_url = f"{self.base_url}/ver/{anime_id}-{episode}"
+        html = self._download_webpage(episode_url)
+        if not html:
+            raise RuntimeError(
+                "No se pudo obtener el HTML de la página del episodio."
+            )
+        iframe_urls = []
+        for iframe in re.findall(
+            r'<iframe[^>]+src=["\']([^"\']+)["\']',
+            html,
+            flags=re.IGNORECASE,
+        ):
+            if iframe.startswith("/"):
+                iframe = urllib.parse.urljoin(self.base_url, iframe)
+            if "animepelix.net" in iframe:
+                parsed = urllib.parse.urlparse(iframe)
+                params = urllib.parse.parse_qs(parsed.query)
+                iframe = params.get("id", [iframe])[0]
+            if iframe and iframe not in iframe_urls:
+                iframe_urls.append(iframe)
+        if not iframe_urls:
+            raise RuntimeError(
+                "MonosChino no expuso servidores para este episodio."
+            )
+        return {
+            "episode_url": episode_url,
+            "iframe_urls": iframe_urls,
+        }
     def extract(self, url, match=None):
         match = match or re.match(self._VALID_URL, url)
         if not match:

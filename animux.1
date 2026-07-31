@@ -46,14 +46,37 @@ Show command help.
 Select subtitle language: en or es.
 .TP
 .BR \-P ", " \-\-provider " " \fIPROVIDER\fR"
-Advanced: force an internal provider. Usually not needed. Most users should use
-.BR \-L " en"
-or
-.BR \-L " es"
-instead.
+Compatibility alias. Source IDs select the same site as
+.BR \-\-source ;
+allanime and python-extractor retain the legacy backend meaning.
 .TP
 .BR \-q ", " \-\-quality " " \fIQUALITY\fR"
-Set best, worst, 360, 480, 720, or 1080.
+Set best, worst, stable, 360, 480, 720, or 1080.
+.TP
+.BR \-\-stream-profile " " \fIPROFILE\fR
+Select default, stable, or low-latency. Default preserves existing player
+arguments. Stable probes a bounded byte range only during automatic selection.
+.TP
+.BR \-\-source " " \fISOURCE_ID\fR
+Select one site/source without silent fallback to another site.
+.TP
+.BR \-\-list-sources
+Verify the requested episode across compatible sites and print sanitized TSV.
+.TP
+.BR \-\-server " " \fISERVER_ID\fR
+Select one server/embed for the episode. The default,
+.BR auto ,
+keeps concurrent resolution and the existing source fallback behavior.
+.TP
+.BR \-\-list-servers
+List sanitized server candidates for the selected episode and exit. Output is
+TSV: candidate ID, server ID, label, source, status, and priority. Embed and
+stream URLs are not printed.
+.TP
+.BR \-\-doctor
+Run local dependency, helper, path-permission, player, and configuration
+checks. Temporary writable-path probes and diagnostic-only directories are
+removed. This command does not test streaming or contact an anime site.
 .TP
 .BR \-S ", " \-\-select-nth " " \fIINDEX\fR"
 Select the nth menu entry.
@@ -104,6 +127,21 @@ resolved embeds, and direct streams are never cached.
 .TP
 .B ANIMUX_PLAYER
 Player command or mode. Common values include mpv, vlc, debug, and download.
+.TP
+.B ANIMUX_SERVER
+Default episode server ID, or auto. ANI_CLI_SERVER remains supported as a
+legacy fallback. A manual server failure is reported without silently choosing
+a different embed.
+.TP
+.B ANIMUX_SOURCE
+Default site/source ID, or auto. ANI_CLI_SOURCE is the legacy fallback.
+.TP
+.B ANIMUX_STREAM_PROFILE
+Streaming profile. ANI_CLI_STREAM_PROFILE is the legacy fallback. Stable mpv
+options are added only when reported by mpv --list-options.
+.TP
+.B ANIMUX_CACHE_SECS, ANIMUX_READAHEAD_SECS, ANIMUX_DEMUXER_MAX_BYTES, ANIMUX_NETWORK_TIMEOUT
+Validated stable-profile mpv tuning values.
 .TP
 .B ANIMUX_HIST_DIR
 Watch-history directory. The default is
@@ -173,9 +211,18 @@ animux -L es "one piece"
 animux -L en "demon slayer"
 animux -c
 animux -q 720p "frieren"
+animux --stream-profile stable -q stable "frieren"
+animux -L es -S 1 -e 3 --list-sources "frieren"
+animux -L es -S 1 -e 3 --source animeflv --list-servers "frieren"
+animux -L es -S 1 -e 3 --source animeflv --server animeflv:voe "frieren"
+ANIMUX_SERVER=auto animux -L es "one piece"
+animux --doctor
 anime-extractor search --lang es "frieren"
 anime-extractor search --lang es --dub "dragon ball"
 anime-extractor search --lang en "solo leveling"
+anime-extractor sources --lang es animeflv:SERIES-ID 3 "Frieren"
+anime-extractor servers --lang es --source animeflv animeflv:SERIES-ID 3 "Frieren"
+anime-extractor episode --lang es --source animeflv --server animeflv:voe animeflv:SERIES-ID 3 "Frieren"
 .fi
 .SS Advanced provider override
 Most users should not need this because animux selects an internal source from

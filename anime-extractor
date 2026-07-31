@@ -5,7 +5,9 @@ if [ "$#" -lt 1 ]; then
     printf '%s\n' "Usage: anime-extractor <url> [fallback-url ...]" >&2
     printf '%s\n' "       anime-extractor search [--lang en|es] [--dub] <title>" >&2
     printf '%s\n' "       anime-extractor episodes [--lang en|es] [--dub] <id>" >&2
-    printf '%s\n' "       anime-extractor episode [--lang en|es] [--dub] <id> <episode> [title]" >&2
+    printf '%s\n' "       anime-extractor sources [--lang en|es] [--dub] <id> <episode> [title]" >&2
+    printf '%s\n' "       anime-extractor servers [--lang en|es] [--dub] [--source id] <id> <episode> [title]" >&2
+    printf '%s\n' "       anime-extractor episode [--lang en|es] [--dub] [--source id] [--server id] <id> <episode> [title]" >&2
     exit 1
 fi
 
@@ -36,64 +38,8 @@ exec python3 - "$script_dir" "$@" <<'PYTHON'
 import sys
 
 sys.path.insert(0, sys.argv[1])
-from extractor import AnimeExtractor, parse_command_options
+from extractor import main
 
-extractor = AnimeExtractor()
-args = sys.argv[2:]
-
-if args[0] in {"search", "episodes", "episode"}:
-    command = args.pop(0)
-    try:
-        lang, dub, args = parse_command_options(args)
-        if command == "search":
-            if not args:
-                raise ValueError("Falta el título para buscar.")
-            query = " ".join(args)
-            for result in extractor.search(query, dub=dub, lang=lang):
-                identifier = str(result["id"]).replace("\t", " ").replace("\n", " ")
-                title = str(result["title"]).replace("\t", " ").replace("\n", " ")
-                print(f"{identifier}\t{title} ({result['total_episodes']} episodes)")
-        elif command == "episodes":
-            if len(args) != 1:
-                raise ValueError("episodes requiere exactamente un identificador.")
-            for number in extractor.list_episodes(
-                args[0], dub=dub, lang=lang
-            ):
-                print(number)
-        else:
-            if len(args) < 2:
-                raise ValueError("episode requiere un identificador y un episodio.")
-            identifier, number = args[:2]
-            title = " ".join(args[2:]) if len(args) > 2 else None
-            result = extractor.get_episode(
-                identifier, number, dub=dub, title=title, lang=lang
-            )
-            print("best >" + result["url"])
-            if result.get("referer"):
-                print("referer >" + result["referer"])
-            print("extractor >" + result["extractor"], file=sys.stderr)
-    except Exception as exc:
-        print(f"[animux] {command} falló: {exc}", file=sys.stderr)
-        sys.exit(1)
-    sys.exit(0)
-
-urls = args
-
-for url in urls:
-    try:
-        print(f"[animux] Intentando extraer de: {url}", file=sys.stderr)
-        data = extractor.extract(url)
-        formats = data.get("formats", []) if data else []
-        
-        if not formats:
-            raise RuntimeError("No se encontraron formatos de video válidos.")
-            
-        print("best >" + formats[0]["url"])
-        sys.exit(0)
-        
-    except Exception as exc:
-        print(f"[animux] Fallo en {url}: {exc}", file=sys.stderr)
-
-print("[animux] Ningún extractor interno devolvió un stream válido.", file=sys.stderr)
-sys.exit(1)
+sys.argv = ["extractor.py", *sys.argv[2:]]
+sys.exit(main())
 PYTHON

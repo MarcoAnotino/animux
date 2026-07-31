@@ -141,6 +141,40 @@ class JkanimeExtractor(BaseAnimeExtractor):
         episode_url = urllib.parse.urljoin(series_url, f"{episode}/")
         return self._stream_result(self.extract(episode_url))
 
+    def _episode_server_context(self, title_or_id, episode, dub=False):
+        if dub:
+            raise RuntimeError(
+                "JKanime no ofrece doblaje en español en este backend."
+            )
+        series_url = self._series_url(title_or_id)
+        episode_url = urllib.parse.urljoin(series_url, f"{episode}/")
+        html = self._download_webpage(episode_url)
+        if not html:
+            raise RuntimeError(
+                "No se pudo obtener el HTML de la página del episodio."
+            )
+        iframe_urls = re.findall(
+            r'src=["\'](https://jkanime\.net/jkplayer/[^"\']+)["\']',
+            html,
+        )
+        for iframe in re.findall(
+            r'<iframe[^>]+src=["\']([^"\']+)["\']',
+            html,
+            flags=re.IGNORECASE,
+        ):
+            if iframe.startswith("/"):
+                iframe = urllib.parse.urljoin(self.base_url, iframe)
+            if iframe not in iframe_urls:
+                iframe_urls.append(iframe)
+        if not iframe_urls:
+            raise RuntimeError(
+                "No se encontraron servidores de video en este episodio."
+            )
+        return {
+            "episode_url": episode_url,
+            "iframe_urls": iframe_urls,
+        }
+
     def extract(self, url, match=None):
         match = match or re.match(self._VALID_URL, url)
         if not match:

@@ -4,7 +4,7 @@ import os
 import re
 import urllib.parse
 
-from .base import BaseAnimeExtractor, _clean_text, _source_id, _split_source_id
+from .base import BaseAnimeExtractor, _clean_text, _safe_url, _source_id, _split_source_id
 
 
 class TioAnimeExtractor(BaseAnimeExtractor):
@@ -121,14 +121,39 @@ class TioAnimeExtractor(BaseAnimeExtractor):
             self._extract_matched(episode_url, match=None, dub=dub)
         )
 
+    def _episode_server_context(self, title_or_id, episode, dub=False):
+        if dub:
+            raise RuntimeError("TioAnime no ofrece doblaje en este backend.")
+        series_url = self._series_url(title_or_id)
+        slug = series_url.rstrip("/").split("/")[-1]
+        episode_url = f"{self.base_url}/ver/{slug}-{episode}"
+        page = self._download_webpage(episode_url)
+        if not page:
+            raise RuntimeError(
+                "No se pudo descargar la página del episodio en TioAnime."
+            )
+        iframe_urls, labels = self._iframe_urls_from_page(
+            page, episode_url, with_labels=True
+        )
+        if not iframe_urls:
+            raise RuntimeError(
+                "TioAnime no expuso ningún servidor para este episodio."
+            )
+        return {
+            "episode_url": episode_url,
+            "iframe_urls": iframe_urls,
+            "server_labels": labels,
+        }
+
     def extract(self, url, match=None):
         match = match or re.match(self._VALID_URL, url)
         if not match:
             raise ValueError(f"La URL proporcionada no es válida para {self.site_name}.")
         return self._extract_matched(url, match, dub=False)
 
-    def _iframe_urls_from_page(self, page, url):
+    def _iframe_urls_from_page(self, page, url, with_labels=False):
         urls = []
+        labels = []
         # Replicamos la lógica del JS: buscamos "videos = [...]" con DOTALL para capturar todo el bloque
         video_js_match = re.search(r'videos\s*=\s*(\[[\s\S]*?\]);', page)
         
@@ -145,9 +170,12 @@ class TioAnimeExtractor(BaseAnimeExtractor):
                         server_url = entry[1]
                         if server_url and server_url not in urls:
                             urls.append(server_url)
+                            labels.append(entry[0] if entry[0] else "")
             except Exception as e:
                 self._log(f"[{self.site_name}] Error parseando JSON de videos: {e}")
         
+        if with_labels:
+            return urls, labels
         return urls
 
     def _extract_matched(self, url, match=None, dub=False):
@@ -182,7 +210,10 @@ class TioAnimeExtractor(BaseAnimeExtractor):
         # 2. Fallback de emergencia vía yt-dlp sobre todos los servidores disponibles
         if not video_url:
             for iframe in priority_iframes + fallback_iframes:
-                self._log(f"[{self.site_name}] Intentando resolución nativa yt-dlp en: {iframe}")
+                self._log(
+                    f"[{self.site_name}] Intentando resolución nativa yt-dlp "
+                    f"en: {_safe_url(iframe)}"
+                )
                 resolved = self._get_url_via_ytdlp(iframe, referer=url)
                 if resolved:
                     video_url = resolved

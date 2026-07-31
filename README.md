@@ -251,6 +251,50 @@ Select a specific result and episode:
 animux -L es -S 1 -e 1 "frieren"
 ```
 
+List the embeds exposed by that episode without resolving final stream URLs:
+
+```sh
+animux -L es -S 1 -e 3 --source animeflv --list-servers "frieren"
+```
+
+List sites that contain that exact episode, then select a site and one of its
+qualified embed IDs:
+
+```sh
+animux -L es -S 1 -e 3 --list-sources "frieren"
+animux -L es -S 1 -e 3 --source animeflv "frieren"
+animux -L es -S 1 -e 3 --source animeflv --server animeflv:voe "frieren"
+ANIMUX_SERVER=auto animux -L es "one piece"
+```
+
+A **source** is a site such as AnimeFLV, a **server** is an episode embed such
+as Voe or MP4Upload, and **quality** is a stream variant such as 720p.
+The playback menu exposes these as separate `change source` and `change
+server` actions. `change source` verifies the current episode at all compatible
+sites; `change server` only changes an embed inside the active site.
+
+`--source` selects a site, while `--server` selects an embed. A simple server ID
+is accepted only when it has one match; otherwise Animux reports the available
+qualified IDs such as `animeflv:voe`. `-P` remains a compatibility alias:
+source IDs map to `--source`, while `allanime` and `python-extractor` retain the
+legacy backend override meaning.
+
+The optional stable streaming profile probes only a small bounded byte range
+from at most a few automatically selected candidates. It does not run for a
+manual server and never persists stream URLs:
+
+```sh
+animux --stream-profile default "frieren"
+animux --stream-profile stable -q stable "frieren"
+animux --stream-profile stable -q 720p "frieren"
+```
+
+`default` keeps the existing player arguments. For mpv, `stable` adds cache,
+read-ahead, buffer-size, and network-timeout options only when the installed
+`mpv --list-options` reports support. Explicit numeric quality remains
+unchanged. Detached players can only be verified as successfully launched;
+that is not confirmation that playback continued.
+
 Download instead of play:
 
 ```sh
@@ -268,6 +312,12 @@ animux -d -L es "one piece"
 -e, --episode EPISODE       Select an episode or episode range
 -r, --range RANGE           Select an episode range
 -q, --quality QUALITY       Preferred stream quality
+    --stream-profile PROFILE default, stable, or low-latency
+    --source SOURCE_ID       Select a site/source (default: auto)
+    --list-sources           Check the episode across compatible sites
+    --server SERVER_ID      Select an episode embed (default: auto)
+    --list-servers          List episode embeds and exit
+    --doctor                Run local dependency and path checks
 -c, --continue              Continue from watch history
 -d, --download              Download instead of playing
 -D, --delete                Delete history
@@ -299,6 +349,12 @@ Esc      Back
 Ctrl+C   Quit
 Tab      Multi-select
 ```
+
+After playback starts, the menu distinguishes `change source`, `change server`,
+`retry current source`, and `return to automatic source`. If a source exposes
+one embed, Animux directs the user to `change source`. Esc leaves the current
+selection unchanged. A failed manual source or server does not silently select
+another one and does not update history or library progress.
 
 ---
 
@@ -335,7 +391,13 @@ remains equivalent to `--lang es`.
 ./anime-extractor search --lang es "frieren"
 ./anime-extractor search --lang es --dub "dragon ball"
 ./anime-extractor search --lang en "solo leveling"
+./anime-extractor servers --lang es animeflv:SERIES-ID 3 "Frieren"
+./anime-extractor episode --lang es --source animeflv --server animeflv:voe animeflv:SERIES-ID 3 "Frieren"
 ```
+
+`servers` prints sanitized TSV rows: candidate ID, server ID, label, source,
+status, and priority. It never prints iframe URLs or query tokens. The legacy
+`episode` output is unchanged unless `--server` is supplied.
 
 Legacy provider aliases are kept for compatibility where possible.
 
@@ -353,6 +415,13 @@ ANIMUX_CACHE
 ANIMUX_PLAYER
 ANIMUX_DOWNLOAD_DIR
 ANIMUX_QUALITY
+ANIMUX_SOURCE
+ANIMUX_SERVER
+ANIMUX_STREAM_PROFILE
+ANIMUX_CACHE_SECS
+ANIMUX_READAHEAD_SECS
+ANIMUX_DEMUXER_MAX_BYTES
+ANIMUX_NETWORK_TIMEOUT
 ANIMUX_LOG
 ANIMUX_HIST_DIR
 ANIMUX_LIBRARY_FILE
@@ -370,6 +439,8 @@ ANIMUX_EPISODE_ART_SIZE
 ```
 
 Legacy `ANI_CLI_*` variables are also supported as fallbacks for compatibility with existing setups.
+This includes `ANI_CLI_SOURCE`, `ANI_CLI_SERVER`, and
+`ANI_CLI_STREAM_PROFILE`; `auto`/`default` remain the defaults.
 
 Search results are cached for 6 hours and episode lists for 24 hours. Disable
 these metadata caches for a run with:
@@ -387,11 +458,25 @@ Example:
 ANIMUX_PLAYER=debug animux -L es -S 1 -e 1 "one piece"
 ```
 
+Debug output may contain final playback URLs. Treat it as sensitive and redact
+it before sharing; normal server menus, doctor output, and logs stay sanitized.
+
 Legacy example:
 
 ```sh
 ANI_CLI_PLAYER=debug animux -L es -S 1 -e 1 "one piece"
 ```
+
+Run local diagnostics without contacting an anime site:
+
+```sh
+animux --doctor
+```
+
+The doctor checks Python, curl, Perl, OpenSSL, optional menu/media tools, the
+configured player, helper discovery, state/cache permissions, and basic
+configuration syntax. Writable-path checks create a temporary probe and remove
+it together with any directories created solely by the diagnostic.
 
 ---
 

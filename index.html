@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Animux</title>
+    <style>
+        /* Eliminamos los márgenes y fijamos el contenedor */
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000;
+            overflow: hidden;
+        }
+
+        /* Estilo para el contenedor del iframe */
+        .video-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="video-container">
+        <iframe 
+            src="https://megaplay.buzz/stream/s-2/100090/sub?autostart=true"   
+            allow="autoplay; fullscreen; picture-in-picture"
+            allowfullscreen 
+            title="Reproductor de video">
+        </iframe>
+    </div>
+
+</body>
+</html>

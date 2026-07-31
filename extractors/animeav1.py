@@ -4,7 +4,7 @@ import os
 import re
 import urllib.parse
 
-from .base import BaseAnimeExtractor, _clean_text, _source_id, _split_source_id
+from .base import BaseAnimeExtractor, _clean_text, _safe_url, _source_id, _split_source_id
 
 
 class AnimeAV1Extractor(BaseAnimeExtractor):
@@ -125,6 +125,23 @@ class AnimeAV1Extractor(BaseAnimeExtractor):
             self._extract_matched(episode_url, match=None, dub=dub)
         )
 
+    def _episode_server_context(self, title_or_id, episode, dub=False):
+        series_url = self._series_url(title_or_id)
+        slug = series_url.rstrip("/").split("/")[-1]
+        episode_url = f"{self.base_url}/media/{slug}/{episode}"
+        page = self._download_webpage(episode_url)
+        if not page:
+            raise RuntimeError("No se pudo obtener el episodio de AnimeAV1.")
+        iframe_urls = self._iframe_urls_from_page(
+            page, episode_url, dub=dub
+        )
+        if not iframe_urls:
+            raise RuntimeError("AnimeAV1 no devolvió servidores de video.")
+        return {
+            "episode_url": episode_url,
+            "iframe_urls": iframe_urls,
+        }
+
     def extract(self, url, match=None):
         match = match or re.match(self._VALID_URL, url)
         if not match:
@@ -200,7 +217,10 @@ class AnimeAV1Extractor(BaseAnimeExtractor):
         # 1. INTENTO PRIORITARIO: Zilla Networks (HLS)
         if zilla_iframes:
             for iframe in zilla_iframes:
-                self._log(f"[animeav1] Intentando desencriptar HLS de Zilla: {iframe}")
+                self._log(
+                    "[animeav1] Intentando desencriptar HLS de Zilla: "
+                    f"{_safe_url(iframe)}"
+                )
                 # Intentamos regex rápido primero
                 zilla_html = self._download_webpage(iframe, referer=url)
                 if zilla_html:

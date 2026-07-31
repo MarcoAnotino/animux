@@ -5,6 +5,14 @@
 Upstream base: pystardust/ani-cli
 
 ### Added
+- **Manual episode-server selection** — list sanitized embed candidates with
+  `--list-servers`, select one with `--server`, or switch servers from the
+  playback menu while preserving episode, language, mode, and quality.
+- **Normalized server candidates** — source, stable IDs, readable labels,
+  resolution metadata, priority, status, and failure information are separated
+  from final stream resolution; `auto` remains the default.
+- **Local doctor** — `animux --doctor` checks dependencies, helper discovery,
+  configured player, state/cache paths, and configuration without streaming.
 - **Personal anime library** — Watching, Watch later, Completed, Favorites,
   Dropped, and All anime views backed by a separate atomic `library.json` file.
 - **Episode progress tracking** — successful playback/download records watched

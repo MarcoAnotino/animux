@@ -4,21 +4,55 @@ version_number="0.1.0"
 
 # ANIMUX_* is the public configuration namespace. Legacy ANI_CLI_* variables
 # remain supported so existing upstream configurations continue to work.
-for animux_env_name in \
-    ART_SIZE ASCII_ART ASCII_ART_DIR AUTO_SELECT_SINGLE BRANCH BUILTIN_ART_HEIGHT CACHE COLOR DEFAULT_SOURCE \
-    DOWNLOAD_DIR EPISODE_ART EPISODE_ART_SIZE EPISODE_MENU_HEIGHT \
-    EPISODE_PREVIEW_WINDOW EXIT_AFTER_PLAY EXTERNAL_MENU \
-    EXTERNAL_MENU_NORMAL_WINDOW FZF_BORDER FZF_COLORS FZF_HEIGHT HEADER \
-    HIST_DIR JKANIME_CONNECT_TIMEOUT JKANIME_MAX_TIME LANG LIBRARY_ART LIBRARY_FILE LOG \
-    MAIN_MENU_HEIGHT MODE MULTI_SELECTION NO_DETACH NO_HEADER PLAYER PROVIDER \
-    QUALITY RANDOM_ASCII_ART REMOTE_ART SEARCH_MENU_HEIGHT SKIP_INTRO SKIP_TITLE UI_MESSAGES
-do
-    eval "animux_env_is_set=\${ANIMUX_${animux_env_name}+yes}"
-    if [ "$animux_env_is_set" = "yes" ]; then
-        eval "ANI_CLI_${animux_env_name}=\${ANIMUX_${animux_env_name}}"
-    fi
-done
-unset animux_env_name animux_env_is_set
+[ "${ANIMUX_ART_SIZE+x}" = x ] && ANI_CLI_ART_SIZE="$ANIMUX_ART_SIZE"
+[ "${ANIMUX_ASCII_ART+x}" = x ] && ANI_CLI_ASCII_ART="$ANIMUX_ASCII_ART"
+[ "${ANIMUX_ASCII_ART_DIR+x}" = x ] && ANI_CLI_ASCII_ART_DIR="$ANIMUX_ASCII_ART_DIR"
+[ "${ANIMUX_AUTO_SELECT_SINGLE+x}" = x ] && ANI_CLI_AUTO_SELECT_SINGLE="$ANIMUX_AUTO_SELECT_SINGLE"
+[ "${ANIMUX_BRANCH+x}" = x ] && ANI_CLI_BRANCH="$ANIMUX_BRANCH"
+[ "${ANIMUX_BUILTIN_ART_HEIGHT+x}" = x ] && ANI_CLI_BUILTIN_ART_HEIGHT="$ANIMUX_BUILTIN_ART_HEIGHT"
+[ "${ANIMUX_CACHE+x}" = x ] && ANI_CLI_CACHE="$ANIMUX_CACHE"
+[ "${ANIMUX_COLOR+x}" = x ] && ANI_CLI_COLOR="$ANIMUX_COLOR"
+[ "${ANIMUX_DEFAULT_SOURCE+x}" = x ] && ANI_CLI_DEFAULT_SOURCE="$ANIMUX_DEFAULT_SOURCE"
+[ "${ANIMUX_DOWNLOAD_DIR+x}" = x ] && ANI_CLI_DOWNLOAD_DIR="$ANIMUX_DOWNLOAD_DIR"
+[ "${ANIMUX_EPISODE_ART+x}" = x ] && ANI_CLI_EPISODE_ART="$ANIMUX_EPISODE_ART"
+[ "${ANIMUX_EPISODE_ART_SIZE+x}" = x ] && ANI_CLI_EPISODE_ART_SIZE="$ANIMUX_EPISODE_ART_SIZE"
+[ "${ANIMUX_EPISODE_MENU_HEIGHT+x}" = x ] && ANI_CLI_EPISODE_MENU_HEIGHT="$ANIMUX_EPISODE_MENU_HEIGHT"
+[ "${ANIMUX_EPISODE_PREVIEW_WINDOW+x}" = x ] && ANI_CLI_EPISODE_PREVIEW_WINDOW="$ANIMUX_EPISODE_PREVIEW_WINDOW"
+[ "${ANIMUX_EXIT_AFTER_PLAY+x}" = x ] && ANI_CLI_EXIT_AFTER_PLAY="$ANIMUX_EXIT_AFTER_PLAY"
+[ "${ANIMUX_EXTERNAL_MENU+x}" = x ] && ANI_CLI_EXTERNAL_MENU="$ANIMUX_EXTERNAL_MENU"
+[ "${ANIMUX_EXTERNAL_MENU_NORMAL_WINDOW+x}" = x ] && ANI_CLI_EXTERNAL_MENU_NORMAL_WINDOW="$ANIMUX_EXTERNAL_MENU_NORMAL_WINDOW"
+[ "${ANIMUX_FZF_BORDER+x}" = x ] && ANI_CLI_FZF_BORDER="$ANIMUX_FZF_BORDER"
+[ "${ANIMUX_FZF_COLORS+x}" = x ] && ANI_CLI_FZF_COLORS="$ANIMUX_FZF_COLORS"
+[ "${ANIMUX_FZF_HEIGHT+x}" = x ] && ANI_CLI_FZF_HEIGHT="$ANIMUX_FZF_HEIGHT"
+[ "${ANIMUX_HEADER+x}" = x ] && ANI_CLI_HEADER="$ANIMUX_HEADER"
+[ "${ANIMUX_HIST_DIR+x}" = x ] && ANI_CLI_HIST_DIR="$ANIMUX_HIST_DIR"
+[ "${ANIMUX_JKANIME_CONNECT_TIMEOUT+x}" = x ] && ANI_CLI_JKANIME_CONNECT_TIMEOUT="$ANIMUX_JKANIME_CONNECT_TIMEOUT"
+[ "${ANIMUX_JKANIME_MAX_TIME+x}" = x ] && ANI_CLI_JKANIME_MAX_TIME="$ANIMUX_JKANIME_MAX_TIME"
+[ "${ANIMUX_LANG+x}" = x ] && ANI_CLI_LANG="$ANIMUX_LANG"
+[ "${ANIMUX_LIBRARY_ART+x}" = x ] && ANI_CLI_LIBRARY_ART="$ANIMUX_LIBRARY_ART"
+[ "${ANIMUX_LIBRARY_FILE+x}" = x ] && ANI_CLI_LIBRARY_FILE="$ANIMUX_LIBRARY_FILE"
+[ "${ANIMUX_LOG+x}" = x ] && ANI_CLI_LOG="$ANIMUX_LOG"
+[ "${ANIMUX_MAIN_MENU_HEIGHT+x}" = x ] && ANI_CLI_MAIN_MENU_HEIGHT="$ANIMUX_MAIN_MENU_HEIGHT"
+[ "${ANIMUX_MODE+x}" = x ] && ANI_CLI_MODE="$ANIMUX_MODE"
+[ "${ANIMUX_MULTI_SELECTION+x}" = x ] && ANI_CLI_MULTI_SELECTION="$ANIMUX_MULTI_SELECTION"
+[ "${ANIMUX_NO_DETACH+x}" = x ] && ANI_CLI_NO_DETACH="$ANIMUX_NO_DETACH"
+[ "${ANIMUX_NO_HEADER+x}" = x ] && ANI_CLI_NO_HEADER="$ANIMUX_NO_HEADER"
+[ "${ANIMUX_PLAYER+x}" = x ] && ANI_CLI_PLAYER="$ANIMUX_PLAYER"
+[ "${ANIMUX_PROVIDER+x}" = x ] && ANI_CLI_PROVIDER="$ANIMUX_PROVIDER"
+[ "${ANIMUX_QUALITY+x}" = x ] && ANI_CLI_QUALITY="$ANIMUX_QUALITY"
+[ "${ANIMUX_RANDOM_ASCII_ART+x}" = x ] && ANI_CLI_RANDOM_ASCII_ART="$ANIMUX_RANDOM_ASCII_ART"
+[ "${ANIMUX_REMOTE_ART+x}" = x ] && ANI_CLI_REMOTE_ART="$ANIMUX_REMOTE_ART"
+[ "${ANIMUX_SEARCH_MENU_HEIGHT+x}" = x ] && ANI_CLI_SEARCH_MENU_HEIGHT="$ANIMUX_SEARCH_MENU_HEIGHT"
+[ "${ANIMUX_SERVER+x}" = x ] && ANI_CLI_SERVER="$ANIMUX_SERVER"
+[ "${ANIMUX_SOURCE+x}" = x ] && ANI_CLI_SOURCE="$ANIMUX_SOURCE"
+[ "${ANIMUX_STREAM_PROFILE+x}" = x ] && ANI_CLI_STREAM_PROFILE="$ANIMUX_STREAM_PROFILE"
+[ "${ANIMUX_CACHE_SECS+x}" = x ] && ANI_CLI_CACHE_SECS="$ANIMUX_CACHE_SECS"
+[ "${ANIMUX_READAHEAD_SECS+x}" = x ] && ANI_CLI_READAHEAD_SECS="$ANIMUX_READAHEAD_SECS"
+[ "${ANIMUX_DEMUXER_MAX_BYTES+x}" = x ] && ANI_CLI_DEMUXER_MAX_BYTES="$ANIMUX_DEMUXER_MAX_BYTES"
+[ "${ANIMUX_NETWORK_TIMEOUT+x}" = x ] && ANI_CLI_NETWORK_TIMEOUT="$ANIMUX_NETWORK_TIMEOUT"
+[ "${ANIMUX_SKIP_INTRO+x}" = x ] && ANI_CLI_SKIP_INTRO="$ANIMUX_SKIP_INTRO"
+[ "${ANIMUX_SKIP_TITLE+x}" = x ] && ANI_CLI_SKIP_TITLE="$ANIMUX_SKIP_TITLE"
+[ "${ANIMUX_UI_MESSAGES+x}" = x ] && ANI_CLI_UI_MESSAGES="$ANIMUX_UI_MESSAGES"
 
 # Metadata cache. Final playback URLs and resolved embeds are intentionally not
 # routed through these helpers because they can expire or require fresh headers.
@@ -495,21 +529,57 @@ ui_fetch_cover_file() {
 
     if [ ! -s "$cover_file" ]; then
         mkdir -p "$cover_cache_dir" 2>/dev/null || return 1
-        cover_json="$(curl --fail --silent --location \
-            --connect-timeout 2 --max-time 5 \
-            -A "animux/$version_number (https://github.com/MarcoAnotino/animux)" \
-            --get --data-urlencode "q=$cover_query" --data "limit=1" --data "sfw=true" \
-            "https://api.jikan.moe/v4/anime" 2>/dev/null)"
 
-        cover_url="$(printf "%s" "$cover_json" | perl -MJSON::PP -0777 -ne '
-            $response = decode_json($_);
-            print $response->{data}[0]{images}{jpg}{large_image_url} // q{};
-        ' 2>/dev/null)"
+        cover_url=""
+
+        # 1) MyAnimeList native search -> Jikan by MAL ID.
+        if [ -n "${animux_mal_extractor:-}" ] && [ -r "$animux_mal_extractor" ] && command -v python3 >/dev/null 2>&1; then
+            if cover_mal_id="$(python3 "$animux_mal_extractor" "$cover_query" 2>/dev/null)"; then
+                case "$cover_mal_id" in
+                    *[!0-9]* | "") cover_mal_id="" ;;
+                esac
+            else
+                cover_mal_id=""
+            fi
+            if [ -n "$cover_mal_id" ]; then
+                if cover_json="$(curl --fail --silent --location \
+                    --connect-timeout 2 --max-time 5 \
+                    -A "animux/$version_number (https://github.com/MarcoAnotino/animux)" \
+                    "https://api.jikan.moe/v4/anime/$cover_mal_id" 2>/dev/null)"; then
+                    cover_url="$(printf "%s" "$cover_json" | perl -MJSON::PP -0777 -ne '
+                        eval {
+                            my $response = decode_json($_);
+                            print $response->{data}{images}{jpg}{large_image_url}
+                               // $response->{data}{images}{jpg}{image_url}
+                               // q{};
+                        };
+                    ' 2>/dev/null)"
+                fi
+            fi
+        fi
+
+        # 2) Fallback: Jikan search, still using only Jikan cover data.
+        if [ -z "$cover_url" ]; then
+            if cover_json="$(curl --fail --silent --location \
+                --connect-timeout 2 --max-time 5 \
+                -A "animux/$version_number (https://github.com/MarcoAnotino/animux)" \
+                --get --data-urlencode "q=$cover_query" --data "limit=1" --data "sfw=true" \
+                "https://api.jikan.moe/v4/anime" 2>/dev/null)"; then
+                cover_url="$(printf "%s" "$cover_json" | perl -MJSON::PP -0777 -ne '
+                    eval {
+                        my $response = decode_json($_);
+                        print $response->{data}[0]{images}{jpg}{large_image_url}
+                           // $response->{data}[0]{images}{jpg}{image_url}
+                           // q{};
+                    };
+                ' 2>/dev/null)"
+            fi
+        fi
 
         [ -n "$cover_url" ] || return 1
 
         cover_tmp="$cover_file.tmp.$$"
-        if curl --fail --silent --location --connect-timeout 2 --max-time 6 \
+        if curl --fail --silent --location --connect-timeout 2 --max-time 8 \
             -A "animux/$version_number (https://github.com/MarcoAnotino/animux)" \
             "$cover_url" -o "$cover_tmp" 2>/dev/null; then
             mv "$cover_tmp" "$cover_file"
@@ -1257,8 +1327,18 @@ interactive_select_library_entry() {
     printf '%s\n' "$_animux_library_selected"
 }
 
+sanitize_visible_text() {
+    printf '%s' "$*" |
+        sed -E \
+            -e 's#https?://[^[:space:]]*#<stream>#g' \
+            -e 's#(^|[?&])(token|st|e|signature|auth|key)=[^&[:space:]]*#\1<redacted>#g' \
+            -e 's/[[:cntrl:]]/ /g'
+}
+
 die() {
-    printf "\33[2K\r%s%sfailed%s  %s\n" "$ui_bold" "$ui_error" "$ui_reset" "$*" >&2
+    _animux_die_message="$(sanitize_visible_text "$*")"
+    printf "\33[2K\r%s%sfailed%s  %s\n" \
+        "$ui_bold" "$ui_error" "$ui_reset" "$_animux_die_message" >&2
     exit 1
 }
 
@@ -1337,14 +1417,66 @@ player_label() {
     esac
 }
 
+validate_stream_number() {
+    _animux_stream_name="$1"
+    _animux_stream_value="$2"
+    _animux_stream_min="$3"
+    _animux_stream_max="$4"
+    case "$_animux_stream_value" in
+        '' | *[!0-9]*)
+            die "$_animux_stream_name must be an integer."
+            ;;
+    esac
+    if [ "$_animux_stream_value" -lt "$_animux_stream_min" ] ||
+        [ "$_animux_stream_value" -gt "$_animux_stream_max" ]; then
+        die "$_animux_stream_name must be between $_animux_stream_min and $_animux_stream_max."
+    fi
+}
+
+mpv_option_supported() {
+    _animux_mpv_option="$1"
+    [ -n "${animux_mpv_options_loaded:-}" ] || {
+        animux_mpv_options_loaded=1
+        _animux_mpv_command="${player_function%% *}"
+        animux_mpv_options="$("$_animux_mpv_command" --list-options 2>/dev/null)" ||
+            animux_mpv_options=""
+    }
+    printf '%s\n' "$animux_mpv_options" |
+        grep -Eq "^[[:space:]]*--${_animux_mpv_option}([[:space:]=]|$)"
+}
+
+build_stream_player_options() {
+    stream_player_options=""
+    [ "$stream_profile" = "stable" ] || return 0
+    case "$player_function" in
+        mpv* | */mpv | */mpv\ *)
+            mpv_option_supported cache &&
+                stream_player_options="$stream_player_options --cache=yes"
+            mpv_option_supported cache-secs &&
+                stream_player_options="$stream_player_options --cache-secs=$stream_cache_secs"
+            mpv_option_supported demuxer-readahead-secs &&
+                stream_player_options="$stream_player_options --demuxer-readahead-secs=$stream_readahead_secs"
+            mpv_option_supported demuxer-max-bytes &&
+                stream_player_options="$stream_player_options --demuxer-max-bytes=$stream_demuxer_max_bytes"
+            mpv_option_supported network-timeout &&
+                stream_player_options="$stream_player_options --network-timeout=$stream_network_timeout"
+            ;;
+        *)
+            # Other players retain their existing argument contract.
+            ;;
+    esac
+}
+
 status_msg() {
     [ "${ANI_CLI_UI_MESSAGES:-1}" = "0" ] && return 0
-    case "$*" in
+    _animux_status_message="$(sanitize_visible_text "$*")"
+    case "$_animux_status_message" in
         *Failed* | *failed* | *No\ * | *Out\ of\ range*) status_color="$ui_warning" ;;
         *Opening* | *Playing*) status_color="$ui_success" ;;
         *) status_color="$ui_accent_alt" ;;
     esac
-    printf "\33[2K\r%s::%s  %s\n" "$status_color" "$ui_reset" "$*" >&2
+    printf "\33[2K\r%s::%s  %s\n" \
+        "$status_color" "$ui_reset" "$_animux_status_message" >&2
 }
 
 ui_info() {
@@ -1359,6 +1491,126 @@ print_header() {
         "$ui_muted" "mode" "$ui_reset" "$(language_display)" \
         "$ui_muted" "player" "$ui_reset" "$(player_label)" >&2
     ui_rule >&2
+}
+
+doctor_check_command() {
+    _animux_doctor_name="$1"
+    _animux_doctor_required="$2"
+    if command -v "$_animux_doctor_name" >/dev/null 2>&1; then
+        printf '%-18s %s\n' "$_animux_doctor_name" "ok"
+    elif [ "$_animux_doctor_required" = "required" ]; then
+        printf '%-18s %s\n' "$_animux_doctor_name" "missing (required)"
+        doctor_failures=$((doctor_failures + 1))
+    else
+        printf '%-18s %s\n' "$_animux_doctor_name" "missing (optional)"
+    fi
+}
+
+doctor_check_writable_path() {
+    _animux_doctor_target="$1"
+    _animux_doctor_existing="$_animux_doctor_target"
+    while [ ! -e "$_animux_doctor_existing" ] &&
+        [ "$_animux_doctor_existing" != "/" ]; do
+        _animux_doctor_existing="${_animux_doctor_existing%/*}"
+        [ -n "$_animux_doctor_existing" ] || _animux_doctor_existing="/"
+    done
+    _animux_doctor_created=0
+    if [ ! -d "$_animux_doctor_target" ]; then
+        if mkdir -p "$_animux_doctor_target" 2>/dev/null; then
+            _animux_doctor_created=1
+        else
+            printf '%-18s %s\n' "state path" \
+                "not creatable: $_animux_doctor_target"
+            doctor_failures=$((doctor_failures + 1))
+            return
+        fi
+    fi
+    _animux_doctor_probe="$(mktemp \
+        "$_animux_doctor_target/.animux-doctor.XXXXXX" 2>/dev/null)" || {
+        printf '%-18s %s\n' "state path" \
+            "not writable: $_animux_doctor_target"
+        doctor_failures=$((doctor_failures + 1))
+        [ "$_animux_doctor_created" = "1" ] &&
+            rmdir "$_animux_doctor_target" 2>/dev/null
+        return
+    }
+    rm -f "$_animux_doctor_probe"
+    printf '%-18s %s\n' "writable path" "$_animux_doctor_target"
+    if [ "$_animux_doctor_created" = "1" ]; then
+        _animux_doctor_cleanup="$_animux_doctor_target"
+        while [ "$_animux_doctor_cleanup" != "$_animux_doctor_existing" ] &&
+            [ "$_animux_doctor_cleanup" != "/" ]; do
+            rmdir "$_animux_doctor_cleanup" 2>/dev/null || break
+            _animux_doctor_cleanup="${_animux_doctor_cleanup%/*}"
+            [ -n "$_animux_doctor_cleanup" ] ||
+                _animux_doctor_cleanup="/"
+        done
+    fi
+}
+
+doctor_info() {
+    doctor_failures=0
+    printf '%s\n' "Animux doctor (local checks only)"
+    doctor_check_command python3 required
+    doctor_check_command curl required
+    doctor_check_command perl required
+    doctor_check_command openssl required
+    doctor_check_command fzf optional
+    doctor_check_command ffmpeg optional
+
+    case "$player_function" in
+        debug | download | android_mpv | android_vlc | iSH)
+            printf '%-18s %s\n' "player" "$player_function"
+            ;;
+        *)
+            _animux_doctor_player="${player_function%% *}"
+            if command -v "$_animux_doctor_player" >/dev/null 2>&1 ||
+                [ -x "$_animux_doctor_player" ]; then
+                printf '%-18s %s\n' "player" "ok ($(player_label))"
+            else
+                printf '%-18s %s\n' "player" "missing ($player_function)"
+                doctor_failures=$((doctor_failures + 1))
+            fi
+            ;;
+    esac
+
+    if [ -n "$animux_anime_extractor" ] &&
+        [ -x "$animux_anime_extractor" ]; then
+        printf '%-18s %s\n' "anime-extractor" "ok"
+    else
+        printf '%-18s %s\n' "anime-extractor" "missing or not executable"
+        doctor_failures=$((doctor_failures + 1))
+    fi
+    if [ -n "${ANIMUX_LIBEXEC_DIR:-}" ] &&
+        [ ! -d "$ANIMUX_LIBEXEC_DIR" ]; then
+        printf '%-18s %s\n' "ANIMUX_LIBEXEC_DIR" "not a directory"
+        doctor_failures=$((doctor_failures + 1))
+    else
+        printf '%-18s %s\n' "ANIMUX_LIBEXEC_DIR" \
+            "${ANIMUX_LIBEXEC_DIR:-auto-discovered}"
+    fi
+
+    for _animux_doctor_path in \
+        "$hist_dir" "$animux_cache_root" "${library_file%/*}"
+    do
+        doctor_check_writable_path "$_animux_doctor_path"
+    done
+
+    case "$sub_lang:$mode:$animux_cache_enabled" in
+        en:sub:[01] | en:dub:[01] | es:sub:[01] | es:dub:[01])
+            printf '%-18s %s\n' "configuration" "ok"
+            ;;
+        *)
+            printf '%-18s %s\n' "configuration" "invalid"
+            doctor_failures=$((doctor_failures + 1))
+            ;;
+    esac
+    if [ "$doctor_failures" -eq 0 ]; then
+        printf '%s\n' "Doctor result: ready"
+        exit 0
+    fi
+    printf '%s\n' "Doctor result: $doctor_failures required check(s) failed"
+    exit 1
 }
 
 help_info() {
@@ -1380,14 +1632,26 @@ help_info() {
       -L, --language <lang>
         Specify subtitle language (en or es, default en)
       -P, --provider <provider>
-        Advanced: force an internal provider. Usually not needed.
-        Most users should use -L en or -L es instead.
+        Compatibility alias. Source IDs select --source; backend names retain
+        the legacy provider behavior.
       -s, --syncplay
         Use Syncplay to watch with friends
       -S, --select-nth
         Select nth entry
       -q, --quality
-        Specify the video quality
+        Specify best, worst, stable, 360p, 480p, 720p, or 1080p
+      --stream-profile <default|stable|low-latency>
+        Select streaming behavior. default preserves existing arguments.
+      --source <auto|source-id>
+        Select one site/source without silent cross-source fallback
+      --list-sources
+        Check the selected episode across compatible sites and exit
+      --server <auto|server-id>
+        Select one video server/embed (default: auto)
+      --list-servers
+        List available servers for the selected episode and exit
+      --doctor
+        Run local dependency, path, and configuration checks
       -v, --vlc
         Use VLC to play the video
       -V, --version
@@ -1420,6 +1684,10 @@ help_info() {
       %s -L en \"demon slayer\"
       %s -c
       %s -q 720p \"frieren\"
+      %s --stream-profile stable -q stable \"frieren\"
+      %s -L es -S 1 -e 3 --list-sources \"frieren\"
+      %s -L es -S 1 -e 3 --list-servers \"frieren\"
+      %s -L es -S 1 -e 3 --source animeflv --server animeflv:voe \"frieren\"
 
     Advanced provider override:
       %s -P python-extractor -L es \"one piece\"
@@ -1445,7 +1713,13 @@ help_info() {
         Disable contextual cover art in the episode menu
       ANIMUX_EPISODE_ART_SIZE=auto
         Set cover width and height in terminal cells (default: auto-scaled)
-    \n" animux animux animux animux animux animux animux animux animux
+      ANIMUX_SERVER=auto
+        Set the default server; ANI_CLI_SERVER is a legacy fallback
+      ANIMUX_SOURCE=auto
+        Set the default source; ANI_CLI_SOURCE is a legacy fallback
+      ANIMUX_STREAM_PROFILE=default
+        Keep current playback arguments unless stable is selected explicitly
+    \n" animux animux animux animux animux animux animux animux animux animux animux animux animux
     exit 0
 }
 
@@ -1490,6 +1764,9 @@ where_mpv() {
 
 cleanup() {
     [ "$player_function" = "android_mpv" ] && : >"/storage/emulated/0/mpv/mpv.config.mp4"
+    if command -v animux_stop_web_player_server >/dev/null 2>&1; then
+        animux_stop_web_player_server
+    fi
     printf "\033[0m"        # clears colors
     [ -t 2 ] && [ -w /dev/tty ] && printf '\033_Ga=d;\033\\' >/dev/tty 2>/dev/null
     rm -f "${histfile}.new" # remove temp logfile
@@ -1557,31 +1834,258 @@ generate_link() {
     [ -n "$provider_id" ] && get_links "$provider_id"
 }
 
-select_quality() {
-    # removing urls which have referrer to avoid playing on iSH and vlc (m3u8 streams don't get correct referrer)
-    printf '%s' "$player_function" | cut -f1 -d" " | grep -qE '(android_vlc|iSH|vlc)' && links=$(printf '%s' "$links" | sed '/m3u8_refr >/d')
-    printf '%s' "$player_function" | cut -f1 -d" " | grep -qE '(android_vlc|iSH)' && links=$(printf '%s' "$links" | sed '/Yt >/d')
-    case "$1" in
-        best) result=$(printf "%s" "$links" | head -n1) ;;
-        worst) result=$(printf "%s" "$links" | grep -E '^[0-9]{3,4}' | tail -n1) ;;
-        *) result=$(printf "%s" "$links" | grep -m 1 "$1") ;;
-    esac
-    [ -z "$result" ] && printf "Specified quality not found, defaulting to best\n" 1>&2 && result=$(printf "%s" "$links" | head -n1)
+build_quality_options() {
+    # Private TSV schema:
+    # option_id, quality_label, height, format_id, ext, protocol, url, referer.
+    # URLs only travel through this captured internal stream; menu functions never
+    # receive this value.
+    _animux_quality_referer="${provider_referrer:-}"
+    _animux_quality_ext="${provider_ext:-}"
+    _animux_quality_protocol="${provider_protocol:-}"
+    _animux_quality_player="${player_function%% *}"
+    quality_options="$(
+        {
+            printf '%s >%s\n' "__animux_referer__" "$_animux_quality_referer"
+            printf '%s\n' "$links"
+        } | awk -F '>' \
+            -v supplied_ext="$_animux_quality_ext" \
+            -v supplied_protocol="$_animux_quality_protocol" \
+            -v player="$_animux_quality_player" '
+        function trim(value) {
+            sub(/^[[:space:]]+/, "", value)
+            sub(/[[:space:]]+$/, "", value)
+            return value
+        }
+        function safe_label(value, lowered) {
+            gsub(/https?:\/\/[^[:space:]]*/, "<stream>", value)
+            sub(/\?.*$/, "", value)
+            gsub(/(^|[?&])(token|st|e|signature|auth|key)=[^&[:space:]]*/,
+                 "\\1<redacted>", value)
+            gsub(/[[:cntrl:]\t]/, " ", value)
+            value = trim(value)
+            if (!value) value = "Best"
+            lowered = tolower(value)
+            if (lowered == "best") return "Best"
+            if (lowered == "stable") return "Stable"
+            if (value ~ /^[0-9][0-9][0-9][0-9]?$/) return value "p"
+            return value
+        }
+        {
+            split_at = index($0, ">")
+            if (!split_at) next
+            raw_label = trim(substr($0, 1, split_at - 1))
+            value = trim(substr($0, split_at + 1))
+            lowered = tolower(raw_label)
+            if (lowered == "__animux_referer__") {
+                default_referer = value
+                next
+            }
+            if (lowered == "m3u8_refr") {
+                m3u8_referer = value
+                next
+            }
+            if (value !~ /^https?:\/\//) next
+            if ((player ~ /^(android_vlc|iSH|vlc)/) &&
+                lowered == "m3u8_refr") next
+            if ((player ~ /^(android_vlc|iSH)/) && lowered == "yt") next
+            count++
+            labels[count] = safe_label(raw_label)
+            format_ids[count] = safe_label(raw_label)
+            urls[count] = value
+        }
+        END {
+            emitted = 0
+            for (item = 1; item <= count; item++) {
+                label = labels[item]
+                height = 0
+                if (match(label, /[0-9][0-9][0-9][0-9]?p?/)) {
+                    height = substr(label, RSTART, RLENGTH)
+                    sub(/p$/, "", height)
+                }
+                clean_url = urls[item]
+                sub(/[?#].*$/, "", clean_url)
+                ext = supplied_ext
+                if (!ext) {
+                    if (tolower(clean_url) ~ /\.m3u8$/) ext = "m3u8"
+                    else if (match(clean_url, /\.[A-Za-z0-9]+$/))
+                        ext = substr(clean_url, RSTART + 1)
+                }
+                if (!ext) ext = "stream"
+                protocol = supplied_protocol
+                if (!protocol) {
+                    if (tolower(ext) == "m3u8") protocol = "m3u8_native"
+                    else protocol = "https"
+                }
+                if (height > 0)
+                    key = "height:" height
+                else
+                    key = "label:" tolower(label) ":" tolower(ext) ":" \
+                        tolower(protocol)
+                if (seen[key]++) continue
+                emitted++
+                option_id = sprintf("q%06d", emitted)
+                referer = default_referer
+                if (tolower(ext) == "m3u8" && m3u8_referer)
+                    referer = m3u8_referer
+                printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+                    option_id, label, height, format_ids[item], ext, protocol,
+                    urls[item], referer
+            }
+        }'
+    )"
+}
 
-    # add refr for m3u8 and refr flag for yt
-    case "$result" in
-        *mp4upload*)
-            refr_flag="--referrer=https://www.mp4upload.com"
+quality_option_count() {
+    printf '%s\n' "$quality_options" |
+        awk -F '\t' 'NF >= 7 { count++ } END { print count + 0 }'
+}
+
+quality_menu_rows() {
+    _animux_quality_width="${COLUMNS:-80}"
+    case "$_animux_quality_width" in
+        '' | *[!0-9]*) _animux_quality_width=80 ;;
+    esac
+    [ "$_animux_quality_width" -lt 20 ] && _animux_quality_width=20
+    [ "$_animux_quality_width" -gt 120 ] && _animux_quality_width=120
+    printf '%s\n' "$quality_options" |
+        awk -F '\t' -v width="$_animux_quality_width" '
+        function sanitize(value) {
+            gsub(/https?:\/\/[^[:space:]]*/, "<stream>", value)
+            sub(/\?.*$/, "", value)
+            gsub(/(^|[?&])(token|st|e|signature|auth|key)=[^&[:space:]]*/,
+                 "\\1<redacted>", value)
+            gsub(/[[:cntrl:]\t]/, " ", value)
+            return value
+        }
+        NF >= 7 {
+            label = sanitize($2)
+            ext = sanitize($5)
+            protocol = sanitize($6)
+            metadata = ""
+            if (tolower(protocol) ~ /m3u8|hls/ || tolower(ext) == "m3u8")
+                metadata = "HLS"
+            else if (ext)
+                metadata = toupper(ext)
+            else if (protocol)
+                metadata = toupper(protocol)
+            visible = label
+            if (metadata && tolower(label) !~ tolower(metadata))
+                visible = visible " — " metadata
+            print substr(visible, 1, width)
+        }'
+}
+
+quality_option_for_request() {
+    _animux_quality_request="$1"
+    printf '%s\n' "$quality_options" |
+        awk -F '\t' -v requested="$_animux_quality_request" \
+            -v stable_quality="${current_stable_quality:-}" '
+        BEGIN {
+            wanted = tolower(requested)
+            numeric = wanted
+            sub(/p$/, "", numeric)
+            stable_numeric = tolower(stable_quality)
+            sub(/p$/, "", stable_numeric)
+        }
+        NF >= 7 {
+            rows[++count] = $0
+            ids[count] = tolower($1)
+            labels[count] = tolower($2)
+            heights[count] = $3
+            formats[count] = tolower($4)
+        }
+        END {
+            if (!count) exit
+            if (wanted == "best") {
+                print rows[1]
+                exit
+            }
+            if (wanted == "worst") {
+                for (item = count; item >= 1; item--)
+                    if (heights[item] > 0) {
+                        print rows[item]
+                        exit
+                    }
+                print rows[count]
+                exit
+            }
+            if (wanted == "stable") {
+                for (item = 1; item <= count; item++)
+                    if (labels[item] == "stable" ||
+                        formats[item] == "stable") {
+                        print rows[item]
+                        exit
+                    }
+                if (stable_numeric ~ /^[0-9]+$/)
+                    for (item = 1; item <= count; item++)
+                        if (heights[item] == stable_numeric) {
+                            print rows[item]
+                            exit
+                        }
+                print rows[1]
+                exit
+            }
+            if (numeric ~ /^[0-9]+$/)
+                for (item = 1; item <= count; item++)
+                    if (heights[item] == numeric) {
+                        print rows[item]
+                        exit
+                    }
+            for (item = 1; item <= count; item++)
+                if (ids[item] == wanted || labels[item] == wanted ||
+                    formats[item] == wanted) {
+                    print rows[item]
+                    exit
+                }
+        }'
+}
+
+select_quality() {
+    [ -n "${quality_options:-}" ] || build_quality_options
+    _animux_quality_requested="$1"
+    _animux_quality_row="$(quality_option_for_request "$_animux_quality_requested")"
+    if [ -z "$_animux_quality_row" ]; then
+        printf '%s\n' "Specified quality not found, defaulting to best" >&2
+        _animux_quality_row="$(quality_option_for_request best)"
+    fi
+    [ -n "$_animux_quality_row" ] || return 1
+
+    _animux_tab="$(printf '\t')"
+    IFS="$_animux_tab" read -r \
+        selected_quality_option_id current_quality_label selected_height \
+        selected_format_id provider_ext selected_protocol episode \
+        provider_referrer <<EOF
+$_animux_quality_row
+EOF
+    result="${selected_format_id} >${episode}"
+    case "$selected_format_id" in
+        *mp4upload* | *MP4Upload*)
+            provider_referrer="https://www.mp4upload.com"
             ;;
-        *sharepoint*)
-            unset refr_flag
+        *sharepoint* | *Sharepoint*)
+            provider_referrer=""
             ;;
         *)
-            refr_flag="--referrer=$allanime_refr"
+            [ -n "$provider_referrer" ] ||
+                provider_referrer="${allanime_refr:-}"
             ;;
     esac
-
-    episode=$(printf "%s" "$result" | cut -d'>' -f2)
+    if [ -n "$provider_referrer" ]; then
+        refr_flag="--referrer=$provider_referrer"
+    else
+        refr_flag=""
+    fi
+    case "$_animux_quality_requested" in
+        q[0-9]*)
+            if [ "${selected_height:-0}" -gt 0 ]; then
+                selected_quality_request="${selected_height}p"
+            else
+                selected_quality_request="$(printf '%s' \
+                    "$current_quality_label" | tr '[:upper:]' '[:lower:]')"
+            fi
+            ;;
+        *) selected_quality_request="$_animux_quality_requested" ;;
+    esac
 }
 
 process_response() {
@@ -1642,7 +2146,7 @@ get_filemoon_links() {
 
 is_python_extractor_id() {
     case "$1" in
-        jkanime:* | animeflv:* | animeav1:* | animefenix:* | tioanime:* | monoschino:* | gogoanime:* | *jkanime.net* | *animeflv.* | *animeav1.com* | *animefenix2.tv* | *tioanime.com* | *monoschino2.com* | *gogoanime.by*) return 0 ;;
+        jkanime:* | animeflv:* | animeav1:* | animefenix:* | tioanime:* | monoschino:* | gogoanime:* | *jkanime.net* | *animeflv.* | *animeav1.com* | *animefenix2.tv* | *tioanime.com* | *monoschino2.com* | *gogoanime.by* | *gogoanime.or.at*) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -1653,9 +2157,160 @@ route_provider_for_id() {
             provider="python-extractor"
             sub_lang="es"
             ;;
-        gogoanime:* | *gogoanime.by*)
+        gogoanime:* | *gogoanime.by* | *gogoanime.or.at*)
             provider="python-extractor"
             sub_lang="en"
+            ;;
+    esac
+}
+
+animux_debug_enabled() {
+    [ "$player_function" = "debug" ] || [ "${ANIMUX_DEBUG:-0}" = "1" ]
+}
+
+html_escape_attr() {
+    printf '%s' "$1" | sed 's/&/\&amp;/g; s/"/\&quot;/g; s/</\&lt;/g; s/>/\&gt;/g'
+}
+
+animux_should_use_web_player() {
+    [ "${provider_extractor:-}" = "gogoanime" ] || return 1
+    case "${selected_format_id:-}:${provider_ext:-}:${episode:-}" in
+        megaplay-direct:* | *:html:* | *:*megaplay.buzz/stream/*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+animux_create_web_player() {
+    _animux_web_url="$1"
+    _animux_web_dir="$(mktemp -d "${TMPDIR:-/tmp}/animux-web-player.XXXXXX")" || return 1
+    _animux_web_file="$_animux_web_dir/animux-web-player.html"
+    _animux_web_url_escaped="$(html_escape_attr "$_animux_web_url")"
+
+    _animux_web_favicon_src="${ANIMUX_WEB_PLAYER_FAVICON:-$script_dir/.assets/animux-logo.png}"
+    _animux_web_favicon=""
+    if [ -n "$_animux_web_favicon_src" ] && [ -r "$_animux_web_favicon_src" ]; then
+        cp "$_animux_web_favicon_src" "$_animux_web_dir/animux-logo.png" 2>/dev/null && \
+            _animux_web_favicon="./animux-logo.png"
+    fi
+    _animux_web_favicon_escaped="$(html_escape_attr "$_animux_web_favicon")"
+
+    {
+        printf '%s\n' '<!DOCTYPE html>'
+        printf '%s\n' '<html lang="es">'
+        printf '%s\n' '<head>'
+        printf '%s\n' '<meta charset="UTF-8">'
+        printf '%s\n' '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
+        printf '%s\n' '<title>Animux Web Player</title>'
+        printf '\n'
+
+        if [ -n "$_animux_web_favicon" ]; then
+            printf '<link rel="icon" href="%s">\n' "$_animux_web_favicon_escaped"
+            printf '\n'
+        fi
+
+        printf '%s\n' '<style>'
+        printf '%s\n' 'html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;}'
+        printf '%s\n' '.video-container{width:100vw;height:100vh;}'
+        printf '%s\n' 'iframe{width:100%;height:100%;border:none;display:block;}'
+        printf '%s\n' '</style>'
+        printf '%s\n' '</head>'
+        printf '%s\n' '<body>'
+        printf '%s\n' '<div class="video-container">'
+        printf '%s\n' '<iframe'
+        printf 'src="%s"\n' "$_animux_web_url_escaped"
+        printf '%s\n' 'allow="autoplay; fullscreen; picture-in-picture"'
+        printf '%s\n' 'allowfullscreen>'
+        printf '%s\n' '</iframe>'
+        printf '%s\n' '</div>'
+        printf '%s\n' '</body>'
+        printf '%s\n' '</html>'
+    } >"$_animux_web_file" || return 1
+
+    printf '%s\n' "$_animux_web_file"
+}
+
+animux_stop_web_player_server() {
+    if [ -n "${animux_web_player_pid:-}" ]; then
+        kill "$animux_web_player_pid" 2>/dev/null
+        wait "$animux_web_player_pid" 2>/dev/null
+    fi
+    if [ -n "${animux_web_player_dir:-}" ]; then
+        rm -rf "$animux_web_player_dir"
+    fi
+    unset animux_web_player_pid
+    unset animux_web_player_dir
+    unset animux_web_player_file
+    unset animux_web_player_port
+    unset animux_web_player_url
+}
+
+animux_pick_web_player_port() {
+    python3 -c 'import socket
+s = socket.socket()
+s.bind(("127.0.0.1", 0))
+print(s.getsockname()[1])
+s.close()'
+}
+
+animux_start_web_player_server() {
+    _animux_web_iframe_url="$1"
+    command -v python3 >/dev/null 2>&1 || {
+        printf '%s\n' "[animux] python3 es requerido para Animux Web Player." >&2
+        return 1
+    }
+    animux_stop_web_player_server
+
+    animux_web_player_file="$(animux_create_web_player "$_animux_web_iframe_url")" || return 1
+    animux_web_player_dir="${animux_web_player_file%/*}"
+    animux_web_player_port="$(animux_pick_web_player_port)" || {
+        animux_stop_web_player_server
+        return 1
+    }
+    animux_web_player_url="http://127.0.0.1:$animux_web_player_port/animux-web-player.html"
+
+    (
+        cd "$animux_web_player_dir" || exit 1
+        python3 -m http.server --bind 127.0.0.1 "$animux_web_player_port" >/dev/null 2>&1
+    ) &
+    animux_web_player_pid=$!
+
+    _animux_web_wait=0
+    while [ "$_animux_web_wait" -lt 20 ]; do
+        if curl --silent --output /dev/null --head --fail --max-time 1 "$animux_web_player_url"; then
+            break
+        fi
+        if ! kill -0 "$animux_web_player_pid" 2>/dev/null; then
+            animux_stop_web_player_server
+            return 1
+        fi
+        _animux_web_wait=$((_animux_web_wait + 1))
+        sleep 0.1
+    done
+
+    if [ "$_animux_web_wait" -ge 20 ]; then
+        animux_stop_web_player_server
+        return 1
+    fi
+
+    if animux_debug_enabled; then
+        printf '%s\n' "[animux][debug] Web Player HTML: $animux_web_player_file" >&2
+        printf '%s\n' "[animux][debug] Web Player port: $animux_web_player_port" >&2
+        printf '%s\n' "[animux][debug] Web Player URL: $animux_web_player_url" >&2
+        printf '%s\n' "[animux][debug] Megaplay iframe URL: $_animux_web_iframe_url" >&2
+    fi
+}
+
+animux_open_web_player() {
+    animux_start_web_player_server "$1" || return 1
+    printf '%s\n' ":: Opening in Animux Web Player..." >&2
+    case "$(uname -s 2>/dev/null)" in
+        Darwin) open "$animux_web_player_url" ;;
+        *)
+            if command -v xdg-open >/dev/null 2>&1; then
+                xdg-open "$animux_web_player_url"
+            else
+                printf '%s\n' "Animux Web Player: $animux_web_player_url" >&2
+            fi
             ;;
     esac
 }
@@ -1665,28 +2320,183 @@ python_extractor_stream() {
     _animux_python_lang="$2"
     _animux_python_title="$3"
     [ -n "$animux_anime_extractor" ] && [ -x "$animux_anime_extractor" ] || return 1
-    if [ "$mode" = "dub" ]; then
-        stream_output="$("$animux_anime_extractor" episode --lang "$_animux_python_lang" --dub "$_animux_python_id" "$ep_no" "$_animux_python_title" 2>&1)" || true
-    else
-        stream_output="$("$animux_anime_extractor" episode --lang "$_animux_python_lang" "$_animux_python_id" "$ep_no" "$_animux_python_title" 2>&1)" || true
+    stream_output=""
+    stream_status=0
+    links=""
+    selected_format_id=""
+    provider_ext=""
+    provider_extractor=""
+    provider_episode_url=""
+    provider_series_url=""
+    current_candidate_id=""
+    current_server_id=""
+    current_server_label=""
+    current_server_source=""
+    current_source_label=""
+    current_matched_title=""
+    current_stable_quality=""
+    current_quality_reason=""
+    set -- episode --lang "$_animux_python_lang" \
+        --stream-profile "$stream_profile" --quality "$quality"
+    [ "$mode" = "dub" ] && set -- "$@" --dub
+    [ "$active_source" != "auto" ] &&
+        set -- "$@" --source "$active_source"
+    [ "$active_server" != "auto" ] &&
+        set -- "$@" --server "$active_server"
+    { [ "$stream_profile" = "stable" ] ||
+        [ "$quality" = "stable" ]; } &&
+        [ "$active_server" = "auto" ] &&
+        [ -n "${session_preferred_server:-}" ] &&
+        set -- "$@" --prefer-server "$session_preferred_server"
+    stream_output="$("$animux_anime_extractor" "$@" \
+        "$_animux_python_id" "$ep_no" "$_animux_python_title" 2>&1)"
+    stream_status=$?
+    if animux_debug_enabled; then
+        if [ "${_animux_debug_disclosure_warned:-0}" != "1" ]; then
+            status_msg "Warning: debug mode exposes private stream URLs and temporary credentials."
+            _animux_debug_disclosure_warned=1
+        fi
+        printf '%s\n' "[animux][debug] lang=$_animux_python_lang id=$_animux_python_id episode=$ep_no" >&2
+        printf '%s\n' "[animux][debug] resultado episode():" >&2
+        printf '%s\n' "$stream_output" >&2
     fi
-    links="$(printf "%s\n" "$stream_output" | grep -E '^[^>]+ >https?://' | head -n1)"
+    [ "$stream_status" -eq 0 ] || return "$stream_status"
+    provider_extractor="$(printf "%s\n" "$stream_output" | sed -n 's/^extractor >//p' | head -n1)"
+    provider_ext="$(printf "%s\n" "$stream_output" | sed -n 's/^ext >//p' | head -n1)"
+    provider_protocol="$(printf "%s\n" "$stream_output" | sed -n 's/^protocol >//p' | head -n1)"
+    provider_episode_url="$(printf "%s\n" "$stream_output" | sed -n 's/^episode_url >//p' | head -n1)"
+    provider_series_url="$(printf "%s\n" "$stream_output" | sed -n 's/^series_url >//p' | head -n1)"
+    current_candidate_id="$(printf "%s\n" "$stream_output" | sed -n 's/^candidate_id >//p' | head -n1)"
+    current_server_id="$(printf "%s\n" "$stream_output" | sed -n 's/^server_id >//p' | head -n1)"
+    current_server_label="$(printf "%s\n" "$stream_output" | sed -n 's/^server_label >//p' | head -n1)"
+    current_server_source="$(printf "%s\n" "$stream_output" | sed -n 's/^source >//p' | head -n1)"
+    current_source_label="$(printf "%s\n" "$stream_output" | sed -n 's/^source_label >//p' | head -n1)"
+    current_matched_title="$(printf "%s\n" "$stream_output" | sed -n 's/^matched_title >//p' | head -n1)"
+    current_stable_quality="$(printf "%s\n" "$stream_output" | sed -n 's/^stable_quality >//p' | head -n1)"
+    current_quality_reason="$(printf "%s\n" "$stream_output" | sed -n 's/^quality_reason >//p' | head -n1)"
+    provider_referrer="$(printf "%s\n" "$stream_output" | sed -n 's/^referer >//p' | head -n1)"
+    links="$(printf "%s\n" "$stream_output" |
+        grep -E '^[^>]+ >https?://' | head -n1)"
     [ -n "$links" ] || return 1
     episode=""
-    select_quality "$quality"
+    quality_options=""
+    build_quality_options
+    select_quality "$quality" || return 1
     [ -n "$episode" ] || return 1
-    provider_referrer="$(printf "%s\n" "$stream_output" | sed -n 's/^referer >//p' | head -n1)"
+    if { [ "$stream_profile" = "stable" ] ||
+        [ "$quality" = "stable" ]; } &&
+        [ "$active_server" = "auto" ] &&
+        [ -n "$current_candidate_id" ]; then
+        session_preferred_server="$current_candidate_id"
+    fi
+    if [ "$quality" = "stable" ] && [ -n "$current_stable_quality" ]; then
+        status_msg "Stable quality: $current_stable_quality — ${current_quality_reason:-measured throughput}."
+    fi
     if [ -z "$provider_referrer" ]; then
         case "$_animux_python_lang" in
-            en) provider_referrer="https://gogoanime.by" ;;
+            en) provider_referrer="https://gogoanime.or.at" ;;
             *) provider_referrer="https://jkanime.net" ;;
         esac
     fi
     refr_flag="--referrer=$provider_referrer"
+    if [ "$provider_extractor" = "gogoanime" ]; then
+        printf '%s\n' "[gogoanime] Episodio encontrado." >&2
+        printf '%s\n' "[gogoanime] Formato: ${selected_format_id:-best}" >&2
+    fi
+    if animux_debug_enabled; then
+        printf '%s\n' "[animux][debug] selected_format_id=${selected_format_id:-}" >&2
+        printf '%s\n' "[animux][debug] extractor=${provider_extractor:-}" >&2
+        printf '%s\n' "[animux][debug] ext=${provider_ext:-}" >&2
+        printf '%s\n' "[animux][debug] url final=${episode:-}" >&2
+        if animux_should_use_web_player; then
+            printf '%s\n' "[animux][debug] decisión final=Web Player" >&2
+        else
+            printf '%s\n' "[animux][debug] decisión final=$(player_label)" >&2
+        fi
+    fi
+}
+
+list_current_episode_sources_uncached() {
+    [ -n "$animux_anime_extractor" ] &&
+        [ -x "$animux_anime_extractor" ] || return 1
+    _animux_source_title="$(clean_display_title "$title")"
+    if [ "$provider" = "allanime" ] &&
+        { [ "$active_source" = "auto" ] ||
+            [ "$active_source" = "allanime" ]; }; then
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+            "allanime" "AllAnime" "$_animux_source_title" "$ep_no" \
+            "1" "current" "0" ""
+    fi
+    if [ "$mode" = "dub" ]; then
+        "$animux_anime_extractor" sources --lang "$sub_lang" --dub \
+            "$id" "$ep_no" "$_animux_source_title"
+    else
+        "$animux_anime_extractor" sources --lang "$sub_lang" \
+            "$id" "$ep_no" "$_animux_source_title"
+    fi
+}
+
+list_current_episode_sources() {
+    _animux_source_cache_title="$(clean_display_title "$title")"
+    _animux_source_cache_key="language=$sub_lang|mode=$mode|episode=$ep_no|id=$id|title=$(normalize_cache_value "$_animux_source_cache_title")"
+    cache_get_or_run sources 600 "$_animux_source_cache_key" \
+        list_current_episode_sources_uncached
+}
+
+list_current_episode_servers() {
+    [ -n "$animux_anime_extractor" ] &&
+        [ -x "$animux_anime_extractor" ] || return 1
+    _animux_server_title="$(clean_display_title "$title")"
+    _animux_server_lang="$sub_lang"
+    _animux_server_source="${current_server_source:-$active_source}"
+    if [ "$_animux_server_source" = "auto" ]; then
+        case "$id" in
+            jkanime:* | animeflv:* | animefenix:* | tioanime:* | animeav1:* | monoschino:* | gogoanime:*)
+                _animux_server_source="${id%%:*}"
+                ;;
+            *)
+                _animux_server_source="$(list_current_episode_sources |
+                    awk -F '	' '$6 == "available" { print $1; exit }')"
+                ;;
+        esac
+    fi
+    case "$_animux_server_source" in
+        auto | allanime | '') return 1 ;;
+        gogoanime) _animux_server_lang="en" ;;
+    esac
+    if [ "$mode" = "dub" ]; then
+        "$animux_anime_extractor" servers --lang "$_animux_server_lang" \
+            --dub --source "$_animux_server_source" \
+            "$id" "$ep_no" "$_animux_server_title"
+    else
+        "$animux_anime_extractor" servers --lang "$_animux_server_lang" \
+            --source "$_animux_server_source" \
+            "$id" "$ep_no" "$_animux_server_title"
+    fi
 }
 
 # gets embed urls, collects direct links into provider files, selects one with desired quality into $episode
 get_episode_url() {
+    stream_error=""
+    if [ "$active_source" != "auto" ] &&
+        [ "$active_source" != "allanime" ]; then
+        status_msg "Using fallback source $active_source for episode $ep_no..."
+        extractor_title="$(clean_display_title "$title")"
+        if ! python_extractor_stream "$id" "$sub_lang" "$extractor_title"; then
+            stream_error="$(printf '%s' "$stream_output" | tail -n 1)"
+            return 1
+        fi
+        [ -n "$current_matched_title" ] &&
+            status_msg "Matched on ${current_source_label:-$active_source}: $current_matched_title"
+        return 0
+    fi
+    if [ "$active_server" != "auto" ] &&
+        [ "$provider" != "python-extractor" ] &&
+        ! is_python_extractor_id "$id"; then
+        stream_error="AllAnime embed selection is not exposed. Use change source before selecting a server."
+        return 1
+    fi
+
     if [ "$provider" = "python-extractor" ] || is_python_extractor_id "$id"; then
         [ -n "$animux_anime_extractor" ] && [ -x "$animux_anime_extractor" ] ||
             die "Internal anime extractor helper not found. Reinstall animux or set ANIMUX_LIBEXEC_DIR."
@@ -1694,9 +2504,14 @@ get_episode_url() {
         extractor_lang="$sub_lang"
         case "$id" in gogoanime:*) extractor_lang="en" ;; esac
         if ! python_extractor_stream "$id" "$extractor_lang" "$extractor_title"; then
+            if [ "$active_server" != "auto" ] ||
+                [ "${recoverable_resolution:-0}" = "1" ]; then
+                stream_error="$(printf '%s' "$stream_output" | tail -n 1)"
+                return 1
+            fi
             die "No se pudo extraer el stream con el extractor de Python. Última salida: $(printf '%s' "$stream_output" | tail -n 3 | tr '\n' ' ')"
         fi
-        return
+        return 0
     fi
 
     #shellcheck disable=SC2016
@@ -1728,14 +2543,33 @@ get_episode_url() {
     if [ -z "$episode" ] && [ "$sub_lang" = "en" ] && [ -x "$animux_anime_extractor" ]; then
         extractor_title="$(clean_display_title "$title")"
         if [ "$mode" = "dub" ]; then
-            _animux_gogo_results="$("$animux_anime_extractor" search --lang en --dub "$extractor_title" 2>&1)" || true
+            if _animux_gogo_results="$("$animux_anime_extractor" search --lang en --dub "$extractor_title" 2>&1)"; then
+                _animux_gogo_status=0
+            else
+                _animux_gogo_status=$?
+            fi
         else
-            _animux_gogo_results="$("$animux_anime_extractor" search --lang en "$extractor_title" 2>&1)" || true
+            if _animux_gogo_results="$("$animux_anime_extractor" search --lang en "$extractor_title" 2>&1)"; then
+                _animux_gogo_status=0
+            else
+                _animux_gogo_status=$?
+            fi
         fi
-        _animux_gogo_id="$(printf '%s\n' "$_animux_gogo_results" | sed -n '/^gogoanime:/s/[[:space:]].*//p' | head -n1)"
+        if animux_debug_enabled; then
+            printf '%s\n' "[animux][debug] resultados search() Gogoanime:" >&2
+            printf '%s\n' "$_animux_gogo_results" >&2
+        fi
+        if [ "$_animux_gogo_status" -eq 0 ]; then
+            _animux_gogo_id="$(printf '%s\n' "$_animux_gogo_results" | sed -n '/^gogoanime:/s/[[:space:]].*//p' | head -n1)"
+        else
+            _animux_gogo_id=""
+            printf '%s\n' "[animux] Gogoanime search falló: $(printf '%s' "$_animux_gogo_results" | tail -n 1)" >&2
+        fi
         if [ -n "$_animux_gogo_id" ]; then
             printf '%s\n' "[animux] AllAnime no resolvió el episodio; probando Gogoanime." >&2
-            python_extractor_stream "$_animux_gogo_id" en "$extractor_title" || true
+            if ! python_extractor_stream "$_animux_gogo_id" en "$extractor_title"; then
+                printf '%s\n' "[animux] Gogoanime no resolvió el episodio." >&2
+            fi
         fi
     fi
     if printf "%s" "$ep_list" | grep -q "^$ep_no$"; then
@@ -1887,27 +2721,152 @@ android_mpv() {
     unset dir file
 }
 
+reset_stream_state() {
+    episode=""
+    replay=""
+    result=""
+    links=""
+    refr_flag=""
+    provider_referrer=""
+    provider_ext=""
+    provider_protocol=""
+    provider_extractor=""
+    provider_episode_url=""
+    provider_series_url=""
+    selected_format_id=""
+    current_candidate_id=""
+    current_server_id=""
+    current_server_label=""
+    current_server_source=""
+    current_source_label=""
+    current_matched_title=""
+    current_stable_quality=""
+    current_quality_reason=""
+    quality_options=""
+    selected_quality_option_id=""
+    current_quality_label=""
+    selected_height=""
+    selected_protocol=""
+    selected_quality_request=""
+    stream_output=""
+    stream_error=""
+}
+
+retry_next_server_after_open_failure() {
+    [ "$active_server" = "auto" ] || return 1
+    [ "${automatic_open_retries:-0}" -lt 1 ] || return 1
+    [ -n "${current_candidate_id:-}" ] || return 1
+    _animux_failed_candidate="$current_candidate_id"
+    _animux_failed_label="${current_server_label:-$current_candidate_id}"
+    _animux_retry_rows="$(list_current_episode_servers)" || return 1
+    _animux_retry_candidate="$(printf '%s\n' "$_animux_retry_rows" |
+        awk -F '	' -v failed="$_animux_failed_candidate" \
+            '$1 != failed && $5 == "available" { print $1; exit }')"
+    [ -n "$_animux_retry_candidate" ] || return 1
+    status_msg "Server $_animux_failed_label failed to open; trying the next automatic candidate."
+    automatic_open_retries=$((automatic_open_retries + 1))
+    active_server="$_animux_retry_candidate"
+    reset_stream_state
+    if play_episode; then
+        active_server="auto"
+        automatic_open_retries=0
+        return 0
+    fi
+    active_server="auto"
+    return 1
+}
+
+record_playback_success() {
+    [ "$playback_succeeded" = "1" ] || return 1
+    _animux_playback_key="$id	$ep_no	$sub_lang	$mode"
+    if [ "${last_recorded_playback_key:-}" != "$_animux_playback_key" ]; then
+        update_history || return 1
+        library_record_progress || return 1
+        last_recorded_playback_key="$_animux_playback_key"
+    fi
+}
+
 play_episode() {
-    [ "$log_episode" = 1 ] && [ "$player_function" != "debug" ] && [ "$player_function" != "download" ] && command -v logger >/dev/null && logger -t animux "${allanime_title}${ep_no}"
+    # record_playback_success owns update_history and library_record_progress
+    # so replay, quality, and server changes cannot duplicate progress.
     [ "$skip_intro" = 1 ] && skip_flag="$(ani-skip -q "$mal_id" -e "$ep_no")"
     if [ -z "$episode" ]; then
         status_msg "Resolving stream..."
-        get_episode_url
+        if ! get_episode_url; then
+            status_msg "Server failed: ${stream_error:-no playable stream}"
+            return 1
+        fi
     fi
-    [ "$player_function" != "debug" ] && status_msg "Opening in $(player_label)..."
+    [ -n "$episode" ] || return 1
+    case "$player_function" in
+        debug | download | android_mpv | android_vlc | iSH | flatpak_mpv) ;;
+        *)
+            _animux_player_command="${player_function%% *}"
+            if ! command -v "$_animux_player_command" >/dev/null 2>&1 &&
+                [ ! -x "$_animux_player_command" ]; then
+                status_msg "Player executable not found: $_animux_player_command"
+                playback_succeeded=0
+                return 1
+            fi
+            ;;
+    esac
+    [ "$log_episode" = 1 ] && [ "$player_function" != "debug" ] && [ "$player_function" != "download" ] && command -v logger >/dev/null && logger -t animux "${allanime_title}${ep_no}"
+    if animux_debug_enabled &&
+        [ "${_animux_debug_disclosure_warned:-0}" != "1" ]; then
+        status_msg "Warning: debug mode exposes private stream URLs and temporary credentials."
+        _animux_debug_disclosure_warned=1
+    fi
+    if [ "$player_function" != "debug" ] && ! animux_should_use_web_player; then
+        status_msg "Opening in $(player_label)..."
+    fi
     playback_succeeded=1
+    if animux_should_use_web_player; then
+        if animux_debug_enabled; then
+            printf '%s\n' "[animux][debug] decisión final=Web Player" >&2
+        fi
+        if [ "$player_function" = "debug" ]; then
+            animux_start_web_player_server "$episode" || playback_succeeded=0
+            printf "All links:\n%s\nSelected link:\n" "$links"
+            printf "%s\n" "$episode"
+            printf "Extractor: %s\n" "${provider_extractor:-}"
+            printf "Format ID: %s\n" "${selected_format_id:-}"
+            printf "Ext: %s\n" "${provider_ext:-}"
+            printf "Decision: Web Player\n"
+        else
+            animux_open_web_player "$episode" || playback_succeeded=0
+        fi
+        if [ "$playback_succeeded" != "1" ]; then
+            retry_next_server_after_open_failure && return 0
+            return 1
+        fi
+        replay="$episode"
+        unset episode
+        record_playback_success ||
+            status_msg "Playback launched, but progress could not be recorded completely."
+        [ "$use_external_menu" = "1" ] && wait
+        [ "$use_external_menu" = "2" ] && wait
+        return 0
+    fi
     # shellcheck disable=SC2086
     case "$player_function" in
         debug)
             printf "All links:\n%s\nSelected link:\n" "$links"
             printf "%s\n" "$episode"
+            printf "Extractor: %s\n" "${provider_extractor:-}"
+            printf "Format ID: %s\n" "${selected_format_id:-}"
+            printf "Ext: %s\n" "${provider_ext:-}"
+            printf "Decision: %s\n" "$(player_label)"
             ;;
         mpv*)
             if [ "$no_detach" = 0 ]; then
-                nohup $player_function $skip_flag --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$episode" $refr_flag >/dev/null 2>&1 &
+                nohup $player_function $skip_flag $stream_player_options --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$episode" $refr_flag >/dev/null 2>&1 &
+                _animux_player_pid=$!
+                kill -0 "$_animux_player_pid" 2>/dev/null ||
+                    playback_succeeded=0
             else
-                $player_function $skip_flag $refr_flag --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$episode"
+                $player_function $skip_flag $stream_player_options $refr_flag --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$episode"
                 mpv_exitcode=$?
+                [ "$mpv_exitcode" -eq 0 ] || playback_succeeded=0
                 [ "$exit_after_play" = 1 ] && [ -z "$range" ] && exit "$mpv_exitcode"
             fi
             ;;
@@ -1933,12 +2892,17 @@ play_episode() {
             ;;
         *) nohup $player_function "$episode" >/dev/null 2>&1 & ;;
     esac
+    if [ "$playback_succeeded" != "1" ]; then
+        retry_next_server_after_open_failure && return 0
+        return 1
+    fi
     replay="$episode"
     unset episode
-    update_history
-    [ "$playback_succeeded" = "1" ] && library_record_progress
+    record_playback_success ||
+        status_msg "Playback launched, but progress could not be recorded completely."
     [ "$use_external_menu" = "1" ] && wait
     [ "$use_external_menu" = "2" ] && wait
+    return 0
 }
 
 play() {
@@ -1958,23 +2922,356 @@ play() {
             ep_no=$i
             status_msg "Playing episode $ep_no..."
             [ "$i" = "$end" ] && unset range
-            play_episode
+            play_episode || return 1
         done
     else
-        play_episode
+        play_episode || return 1
     fi
     # moves up to stored position and deletes to end
     [ "$player_function" != "debug" ] && [ "$player_function" != "download" ] && tput rc && tput ed
+    return 0
+}
+
+server_menu_rows() {
+    printf '%s\t%s\n' "auto" "Auto — recommended"
+    printf '%s\n' "$1" | awk -F '	' -v active="$active_server" '
+        function safe(value) {
+            gsub(/https?:\/\/[^[:space:]]*/, "<stream>", value)
+            sub(/\?.*$/, "", value)
+            gsub(/[[:cntrl:]\t]/, " ", value)
+            return value
+        }
+        NF >= 6 {
+            marker = ($1 == active || $2 == active) ? "  [selected]" : ""
+            status = $5 == "available" ? "" : "  [" $5 "]"
+            printf "%s\t%s — %s%s%s\n",
+                safe($1), safe($3), safe($4), marker, safe(status)
+        }
+    '
+}
+
+source_menu_rows() {
+    printf '%s\t%s\n' "auto" "Auto — current strategy"
+    printf '%s\n' "$1" | awk -F '	' -v active="$active_source" '
+        function safe(value) {
+            gsub(/https?:\/\/[^[:space:]]*/, "<stream>", value)
+            sub(/\?.*$/, "", value)
+            gsub(/[[:cntrl:]\t]/, " ", value)
+            return value
+        }
+        NF >= 7 {
+            marker = ($1 == active) ? "  [current]" : ""
+            detail = safe($6)
+            if ($7 + 0 > 0) detail = detail ", " $7 " server(s)"
+            printf "%s\t%s — %s%s\n",
+                safe($1), safe($2), detail, marker
+        }
+    '
+}
+
+snapshot_stream_state() {
+    _animux_saved_active_source="$active_source"
+    _animux_saved_active_server="$active_server"
+    _animux_saved_episode="${episode:-}"
+    _animux_saved_replay="${replay:-}"
+    _animux_saved_result="${result:-}"
+    _animux_saved_links="${links:-}"
+    _animux_saved_refr_flag="${refr_flag:-}"
+    _animux_saved_provider_referrer="${provider_referrer:-}"
+    _animux_saved_provider_ext="${provider_ext:-}"
+    _animux_saved_provider_protocol="${provider_protocol:-}"
+    _animux_saved_provider_extractor="${provider_extractor:-}"
+    _animux_saved_provider_episode_url="${provider_episode_url:-}"
+    _animux_saved_provider_series_url="${provider_series_url:-}"
+    _animux_saved_selected_format_id="${selected_format_id:-}"
+    _animux_saved_candidate_id="${current_candidate_id:-}"
+    _animux_saved_server_id="${current_server_id:-}"
+    _animux_saved_server_label="${current_server_label:-}"
+    _animux_saved_server_source="${current_server_source:-}"
+    _animux_saved_source_label="${current_source_label:-}"
+    _animux_saved_matched_title="${current_matched_title:-}"
+    _animux_saved_stable_quality="${current_stable_quality:-}"
+    _animux_saved_quality_reason="${current_quality_reason:-}"
+    _animux_saved_quality_options="${quality_options:-}"
+    _animux_saved_quality_option_id="${selected_quality_option_id:-}"
+    _animux_saved_quality_label="${current_quality_label:-}"
+    _animux_saved_quality_height="${selected_height:-}"
+    _animux_saved_quality_protocol="${selected_protocol:-}"
+    _animux_saved_quality_request="${selected_quality_request:-}"
+    _animux_saved_quality="$quality"
+}
+
+restore_stream_state() {
+    active_source="$_animux_saved_active_source"
+    active_server="$_animux_saved_active_server"
+    episode="$_animux_saved_episode"
+    replay="$_animux_saved_replay"
+    result="$_animux_saved_result"
+    links="$_animux_saved_links"
+    refr_flag="$_animux_saved_refr_flag"
+    provider_referrer="$_animux_saved_provider_referrer"
+    provider_ext="$_animux_saved_provider_ext"
+    provider_protocol="$_animux_saved_provider_protocol"
+    provider_extractor="$_animux_saved_provider_extractor"
+    provider_episode_url="$_animux_saved_provider_episode_url"
+    provider_series_url="$_animux_saved_provider_series_url"
+    selected_format_id="$_animux_saved_selected_format_id"
+    current_candidate_id="$_animux_saved_candidate_id"
+    current_server_id="$_animux_saved_server_id"
+    current_server_label="$_animux_saved_server_label"
+    current_server_source="$_animux_saved_server_source"
+    current_source_label="$_animux_saved_source_label"
+    current_matched_title="$_animux_saved_matched_title"
+    current_stable_quality="$_animux_saved_stable_quality"
+    current_quality_reason="$_animux_saved_quality_reason"
+    quality_options="$_animux_saved_quality_options"
+    selected_quality_option_id="$_animux_saved_quality_option_id"
+    current_quality_label="$_animux_saved_quality_label"
+    selected_height="$_animux_saved_quality_height"
+    selected_protocol="$_animux_saved_quality_protocol"
+    selected_quality_request="$_animux_saved_quality_request"
+    quality="$_animux_saved_quality"
+}
+
+try_server_selection() {
+    _animux_try_server="$1"
+    snapshot_stream_state
+    active_server="$_animux_try_server"
+    reset_stream_state
+    recoverable_resolution=1
+    if play; then
+        recoverable_resolution=0
+        return 0
+    fi
+    recoverable_resolution=0
+    restore_stream_state
+    return 1
+}
+
+try_source_selection() {
+    _animux_try_source="$1"
+    _animux_try_source_server="${2:-auto}"
+    snapshot_stream_state
+    active_source="$_animux_try_source"
+    active_server="$_animux_try_source_server"
+    reset_stream_state
+    recoverable_resolution=1
+    if play; then
+        recoverable_resolution=0
+        return 0
+    fi
+    recoverable_resolution=0
+    restore_stream_state
+    return 1
+}
+
+change_quality_interactive() {
+    [ -n "${quality_options:-}" ] || build_quality_options
+    _animux_quality_count="$(quality_option_count)"
+    [ "$_animux_quality_count" -gt 0 ] || {
+        status_msg "No playable quality is available."
+        return 1
+    }
+
+    if [ "$_animux_quality_count" -eq 1 ]; then
+        _animux_selected_quality_id="$(printf '%s\n' "$quality_options" |
+            awk -F '\t' 'NF >= 7 { print $1; exit }')"
+    else
+        _animux_quality_header="$(sanitize_visible_text \
+            "${current_quality_label:-$quality}")"
+        launcher_header="enter apply   esc back   current $_animux_quality_header"
+        _animux_quality_choice="$(quality_menu_rows |
+            launcher "" "  choose quality  ")"
+        _animux_quality_rc=$?
+        unset launcher_header
+        if [ "$_animux_quality_rc" -eq 130 ] ||
+            [ -z "$_animux_quality_choice" ]; then
+            return 0
+        fi
+        _animux_quality_index="$(quality_menu_rows |
+            awk -v selected="$_animux_quality_choice" \
+                '$0 == selected { print NR; exit }')"
+        [ -n "$_animux_quality_index" ] || return 0
+        _animux_selected_quality_id="$(printf '%s\n' "$quality_options" |
+            awk -F '\t' -v selected="$_animux_quality_index" \
+                'NF >= 7 && ++count == selected { print $1; exit }')"
+    fi
+    [ -n "$_animux_selected_quality_id" ] || return 1
+
+    snapshot_stream_state
+    if ! select_quality "$_animux_selected_quality_id"; then
+        restore_stream_state
+        return 1
+    fi
+    quality="$selected_quality_request"
+    status_msg "Using ${current_quality_label:-$quality} quality"
+    if play; then
+        return 0
+    fi
+    restore_stream_state
+    status_msg "Quality selection failed; the previous stream was restored."
+    return 1
+}
+
+change_source_interactive() {
+    while :; do
+        status_msg "Checking this episode across compatible sources..."
+        _animux_source_rows="$(list_current_episode_sources)" || {
+            status_msg "No source list is available for this episode."
+            return 1
+        }
+        launcher_header="enter apply   esc back   episode $ep_no"
+        _animux_source_choice="$(source_menu_rows "$_animux_source_rows" |
+            launcher "" "  choose source  ")"
+        _animux_source_rc=$?
+        unset launcher_header
+        if [ "$_animux_source_rc" -eq 130 ] ||
+            [ -z "$_animux_source_choice" ]; then
+            return 0
+        fi
+        _animux_selected_source="$(printf '%s\n' "$_animux_source_choice" |
+            cut -f1)"
+        _animux_selected_status="$(printf '%s\n' "$_animux_source_rows" |
+            awk -F '	' -v selected="$_animux_selected_source" \
+                '$1 == selected { print $6; exit }')"
+        case "$_animux_selected_source:$_animux_selected_status" in
+            auto:* | *:available | *:current) ;;
+            *)
+                status_msg "$_animux_selected_source is $_animux_selected_status for episode $ep_no."
+                continue
+                ;;
+        esac
+        _animux_selected_server=auto
+        _animux_selected_server_count="$(printf '%s\n' "$_animux_source_rows" |
+            awk -F '	' -v selected="$_animux_selected_source" \
+                '$1 == selected { print $7; exit }')"
+        if [ "$_animux_selected_source" != "auto" ] &&
+            [ "$_animux_selected_source" != "allanime" ] &&
+            [ "${_animux_selected_server_count:-0}" -gt 1 ]; then
+            _animux_previous_source="$active_source"
+            _animux_previous_server_source="${current_server_source:-}"
+            active_source="$_animux_selected_source"
+            current_server_source=""
+            _animux_source_servers="$(list_current_episode_servers)"
+            active_source="$_animux_previous_source"
+            current_server_source="$_animux_previous_server_source"
+            if [ -z "$_animux_source_servers" ]; then
+                status_msg "Could not enumerate servers for $_animux_selected_source."
+                continue
+            fi
+            launcher_header="enter apply   esc back   source $_animux_selected_source"
+            _animux_source_server_choice="$(server_menu_rows \
+                "$_animux_source_servers" | launcher "" "  choose server  ")"
+            _animux_source_server_rc=$?
+            unset launcher_header
+            if [ "$_animux_source_server_rc" -eq 130 ] ||
+                [ -z "$_animux_source_server_choice" ]; then
+                return 0
+            fi
+            _animux_selected_server="$(printf '%s\n' \
+                "$_animux_source_server_choice" | cut -f1)"
+        fi
+        if try_source_selection \
+            "$_animux_selected_source" "$_animux_selected_server"; then
+            return 0
+        fi
+        status_msg "Source $_animux_selected_source failed; episode $ep_no is unchanged."
+    done
+}
+
+change_server_interactive() {
+    while :; do
+        status_msg "Discovering episode servers..."
+        _animux_server_rows="$(list_current_episode_servers)" || {
+            status_msg "No server list is available for this episode."
+            return 1
+        }
+        _animux_server_count="$(printf '%s\n' "$_animux_server_rows" |
+            awk 'NF { count++ } END { print count + 0 }')"
+        if [ "$_animux_server_count" -le 1 ]; then
+            status_msg "This source exposes only one server. Use change source to try another site."
+            return 0
+        fi
+        launcher_header="enter apply   esc back   current ${current_server_label:-$active_server}"
+        _animux_server_choice="$(server_menu_rows "$_animux_server_rows" |
+            launcher "" "  choose server  ")"
+        _animux_server_rc=$?
+        unset launcher_header
+        if [ "$_animux_server_rc" -eq 130 ] ||
+            [ -z "$_animux_server_choice" ]; then
+            return 0
+        fi
+        _animux_selected_server="$(printf '%s\n' "$_animux_server_choice" |
+            cut -f1)"
+        if try_server_selection "$_animux_selected_server"; then
+            return 0
+        fi
+
+        while :; do
+            launcher_header="selected server failed   episode $ep_no unchanged"
+            _animux_recovery="$(printf '%s\n' \
+                "retry current server" \
+                "choose another server" \
+                "return to automatic server" \
+                "back" | nth "  server failed  ")"
+            _animux_recovery_rc=$?
+            unset launcher_header
+            if [ "$_animux_recovery_rc" -eq 130 ] ||
+                [ -z "$_animux_recovery" ] ||
+                [ "$_animux_recovery" = "back" ]; then
+                return 0
+            fi
+            case "$_animux_recovery" in
+                retry*)
+                    if try_server_selection "$_animux_selected_server"; then
+                        return 0
+                    fi
+                    ;;
+                choose*)
+                    break
+                    ;;
+                return*)
+                    if try_server_selection auto; then
+                        return 0
+                    fi
+                    ;;
+            esac
+        done
+    done
 }
 
 playback_loop() {
+    if [ "$list_sources" = "1" ]; then
+        list_current_episode_sources
+        exit $?
+    fi
+    if [ "$list_servers" = "1" ]; then
+        list_current_episode_servers
+        exit $?
+    fi
     [ "$skip_intro" = 1 ] && [ -z "$mal_id" ] && mal_id="$(ani-skip -q "${skip_title:-${title}}")"
-    play
+    play || return 1
     [ "$player_function" = "download" ] || [ "$player_function" = "debug" ] && return 0
 
     while :; do
-        launcher_header="enter choose   esc back to episodes   $(clean_display_title "$title") · episode $ep_no"
-        cmd=$(printf "next\nreplay\nprevious\nselect episode\nsearch\nchange quality\nquit\n" | nth "  playback  ")
+        _animux_header_source="$(sanitize_visible_text \
+            "${current_source_label:-${current_server_source:-${provider_extractor:-$provider}}}")"
+        if [ "$active_server" = "auto" ]; then
+            _animux_header_server="$(sanitize_visible_text \
+                "${current_server_label:-Auto}")"
+        else
+            _animux_header_server="$(sanitize_visible_text \
+                "${current_server_label:-$active_server}")"
+        fi
+        _animux_header_quality="$(sanitize_visible_text \
+            "${current_stable_quality:-${current_quality_label:-$quality}}")"
+        if [ "$sub_lang" = "es" ]; then
+            launcher_header="enter elegir   esc volver   episodio $ep_no · $_animux_header_source · $_animux_header_server · $_animux_header_quality"
+            cmd=$(printf "siguiente\nrepetir\nanterior\nseleccionar episodio\nbuscar\ncambiar calidad\ncambiar fuente\ncambiar servidor\nreintentar fuente actual\nvolver a fuente automática\nsalir\n" | nth "  reproducción  ")
+        else
+            launcher_header="enter choose   esc back   episode $ep_no · $_animux_header_source · $_animux_header_server · $_animux_header_quality"
+            cmd=$(printf "next\nreplay\nprevious\nselect episode\nsearch\nchange quality\nchange source\nchange server\nretry current source\nreturn to automatic source\nquit\n" | nth "  playback  ")
+        fi
         rc=$?
         unset launcher_header
         if [ "$rc" -eq 130 ] || [ -z "$cmd" ]; then
@@ -1982,29 +3279,33 @@ playback_loop() {
         fi
 
         case "$cmd" in
-            next)
+            next | siguiente)
                 next_ep=$(printf "%s" "$ep_list" | sed -n "/^${ep_no}$/{n;p;}") 2>/dev/null
                 if [ -z "$next_ep" ]; then
                     status_msg "Out of range"
                 else
                     ep_no="$next_ep"
-                    play
+                    active_server="$configured_server"
+                    reset_stream_state
+                    play || status_msg "Failed to play episode $ep_no"
                 fi
                 ;;
-            replay)
+            replay | repetir)
                 episode="$replay"
                 play
                 ;;
-            previous)
+            previous | anterior)
                 prev_ep=$(printf "%s" "$ep_list" | sed -n "/^${ep_no}$/{g;1!p;};h") 2>/dev/null
                 if [ -z "$prev_ep" ]; then
                     status_msg "Out of range"
                 else
                     ep_no="$prev_ep"
-                    play
+                    active_server="$configured_server"
+                    reset_stream_state
+                    play || status_msg "Failed to play episode $ep_no"
                 fi
                 ;;
-            *select*episode*)
+            *select*episode* | *seleccionar*episodio*)
                 if [ "$use_external_menu" = "0" ]; then
                     launcher_header="$(ui_episode_header "$title")"
                     launcher_height="${ANI_CLI_EPISODE_MENU_HEIGHT:-95%}"
@@ -2019,19 +3320,34 @@ playback_loop() {
                 unset launcher_header
                 if [ "$new_ep_rc" -ne 130 ] && [ -n "$new_ep" ]; then
                     ep_no="$new_ep"
-                    play
+                    active_server="$configured_server"
+                    reset_stream_state
+                    play || status_msg "Failed to play episode $ep_no"
                 fi
                 ;;
-            search)
+            search | buscar)
                 return 200
                 ;;
-            *change*quality*)
-                launcher_header="enter apply   esc back   current $quality"
-                new_quality="$(printf "%s" "$links" | launcher "" "  choose quality  " | cut -d\> -f1)"
-                unset launcher_header
-                if [ -n "$new_quality" ]; then
-                    select_quality "$new_quality"
-                    play
+            *change*quality* | *cambiar*calidad*)
+                change_quality_interactive ||
+                    status_msg "Failed to apply quality."
+                ;;
+            *change*server* | *cambiar*servidor*)
+                change_server_interactive
+                ;;
+            *change*source* | *cambiar*fuente*)
+                change_source_interactive
+                ;;
+            retry*source* | reintentar*fuente*)
+                try_source_selection "$active_source" ||
+                    status_msg "The current source still failed."
+                ;;
+            return*automatic*source* | volver*fuente*autom*)
+                if [ "$active_source" = "auto" ]; then
+                    status_msg "Automatic source selection is already active."
+                else
+                    try_source_selection auto ||
+                        status_msg "Automatic source selection failed."
                 fi
                 ;;
             *)
@@ -2048,6 +3364,14 @@ script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || die "No se pudo det
 animux_runtime_prefix="$(dirname -- "$script_dir")"
 
 animux_anime_extractor="$(find_runtime_file anime-extractor \
+    "${ANIMUX_LIBEXEC_DIR:-}" \
+    "$script_dir" \
+    "${PREFIX:+$PREFIX/libexec/animux}" \
+    "$animux_runtime_prefix/libexec/animux" \
+    "/usr/local/libexec/animux" \
+    "/opt/homebrew/libexec/animux" \
+    "$HOME/.local/libexec/animux" 2>/dev/null || true)"
+animux_mal_extractor="$(find_runtime_file mal_extractor.py \
     "${ANIMUX_LIBEXEC_DIR:-}" \
     "$script_dir" \
     "${PREFIX:+$PREFIX/libexec/animux}" \
@@ -2108,6 +3432,18 @@ allanime_key="$(printf '%s' 'Xot36i3lK3:v1' | openssl dgst -sha256 -binary | od 
 download_dir="${ANIMUX_DOWNLOAD_DIR:-${ANI_CLI_DOWNLOAD_DIR:-.}}"
 log_episode="${ANIMUX_LOG:-${ANI_CLI_LOG:-1}}"
 quality="${ANIMUX_QUALITY:-${ANI_CLI_QUALITY:-best}}"
+configured_server="${ANIMUX_SERVER:-${ANI_CLI_SERVER:-auto}}"
+active_server="$configured_server"
+configured_source="${ANIMUX_SOURCE:-${ANI_CLI_SOURCE:-auto}}"
+active_source="$configured_source"
+stream_profile="${ANIMUX_STREAM_PROFILE:-${ANI_CLI_STREAM_PROFILE:-default}}"
+stream_cache_secs="${ANIMUX_CACHE_SECS:-${ANI_CLI_CACHE_SECS:-30}}"
+stream_readahead_secs="${ANIMUX_READAHEAD_SECS:-${ANI_CLI_READAHEAD_SECS:-30}}"
+stream_demuxer_max_bytes="${ANIMUX_DEMUXER_MAX_BYTES:-${ANI_CLI_DEMUXER_MAX_BYTES:-150MiB}}"
+stream_network_timeout="${ANIMUX_NETWORK_TIMEOUT:-${ANI_CLI_NETWORK_TIMEOUT:-15}}"
+list_servers=0
+list_sources=0
+doctor_requested=0
 case "$(uname -a | cut -d " " -f 1,3-)" in
     *Darwin*) player_function="${ANIMUX_PLAYER:-${ANI_CLI_PLAYER:-$(where_iina)}}" ;;   # mac OS
     *ndroid*) player_function="${ANIMUX_PLAYER:-${ANI_CLI_PLAYER:-android_mpv}}" ;;     # Android OS (termux)
@@ -2127,12 +3463,21 @@ skip_title="${ANI_CLI_SKIP_TITLE:-}"
 [ -t 0 ] || (command -v rofi && use_external_menu=1)
 animux_state_root="${XDG_STATE_HOME:-$HOME/.local/state}"
 hist_dir="${ANIMUX_HIST_DIR:-${ANI_CLI_HIST_DIR:-$animux_state_root/animux}}"
-[ -d "$hist_dir" ] || mkdir -p "$hist_dir" || die "Cannot create history directory: $hist_dir"
 histfile="$hist_dir/ani-hsts"
-[ ! -f "$histfile" ] && [ -f "$animux_state_root/ani-cli/ani-hsts" ] &&
-    cp "$animux_state_root/ani-cli/ani-hsts" "$histfile" 2>/dev/null
-[ ! -f "$histfile" ] && : >"$histfile"
 library_file="${ANIMUX_LIBRARY_FILE:-$animux_state_root/animux/library.json}"
+doctor_early=0
+for _animux_early_arg do
+    [ "$_animux_early_arg" = "--doctor" ] && doctor_early=1
+done
+if [ "$doctor_early" != "1" ]; then
+    [ -d "$hist_dir" ] ||
+        mkdir -p "$hist_dir" ||
+        die "Cannot create history directory: $hist_dir"
+    [ ! -f "$histfile" ] &&
+        [ -f "$animux_state_root/ani-cli/ani-hsts" ] &&
+        cp "$animux_state_root/ani-cli/ani-hsts" "$histfile" 2>/dev/null
+    [ ! -f "$histfile" ] && : >"$histfile"
+fi
 
 # fzf invokes a short-lived animux process for the currently highlighted
 # library entry. It reuses the normal cover cache and renderer, then exits
@@ -2174,6 +3519,33 @@ while [ $# -gt 0 ]; do
             quality="$2"
             shift
             ;;
+        --stream-profile)
+            [ $# -lt 2 ] && die "missing argument for --stream-profile!"
+            stream_profile="$2"
+            shift
+            ;;
+        --source)
+            [ $# -lt 2 ] && die "missing argument for --source!"
+            configured_source="$2"
+            active_source="$configured_source"
+            provider="python-extractor"
+            shift
+            ;;
+        --list-sources)
+            list_sources=1
+            ;;
+        --server)
+            [ $# -lt 2 ] && die "missing argument for --server!"
+            configured_server="$2"
+            active_server="$configured_server"
+            shift
+            ;;
+        --list-servers)
+            list_servers=1
+            ;;
+        --doctor)
+            doctor_requested=1
+            ;;
         -S | --select-nth)
             [ $# -lt 2 ] && die "missing argument!"
             index="$2"
@@ -2211,7 +3583,14 @@ while [ $# -gt 0 ]; do
             ;;
         -P | --provider)
             [ $# -lt 2 ] && die "missing argument for --provider!"
-            provider="$2"
+            case "$2" in
+                jkanime | animeflv | animefenix | tioanime | animeav1 | monoschino | gogoanime)
+                    configured_source="$2"
+                    active_source="$configured_source"
+                    provider="python-extractor"
+                    ;;
+                *) provider="$2" ;;
+            esac
             shift
             ;;
         --no-detach) no_detach=1 ;;
@@ -2233,6 +3612,35 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+
+case "$configured_server" in
+    auto | [a-z0-9]*)
+        case "$configured_server" in
+            *[!a-z0-9._:-]*)
+                die "Invalid server id: $configured_server"
+                ;;
+        esac
+        ;;
+    *) die "Invalid server id: $configured_server" ;;
+esac
+
+case "$configured_source" in
+    auto | jkanime | animeflv | animefenix | tioanime | animeav1 | monoschino | gogoanime) ;;
+    *) die "Invalid source id: $configured_source" ;;
+esac
+case "$stream_profile" in
+    default | stable | low-latency) ;;
+    *) die "Invalid stream profile: $stream_profile" ;;
+esac
+validate_stream_number ANIMUX_CACHE_SECS "$stream_cache_secs" 1 3600
+validate_stream_number ANIMUX_READAHEAD_SECS "$stream_readahead_secs" 0 3600
+validate_stream_number ANIMUX_NETWORK_TIMEOUT "$stream_network_timeout" 1 300
+printf '%s\n' "$stream_demuxer_max_bytes" |
+    grep -Eq '^[1-9][0-9]*(KiB|MiB|GiB)?$' ||
+    die "ANIMUX_DEMUXER_MAX_BYTES must be a positive byte value (for example 150MiB)."
+build_stream_player_options
+
+[ "$doctor_requested" = "1" ] && doctor_info
 
 # Show the initial menu once if no CLI args were given, then resolve provider.
 if [ "$initial_menu_eligible" = "1" ]; then
@@ -2270,7 +3678,8 @@ case "$player_function" in
 esac
 
 # idk where to put this, so I put it here...
-trap 'cleanup; exit 1' INT HUP
+trap 'cleanup' EXIT
+trap 'cleanup; exit 1' INT HUP TERM
 
 check_provider_deps() {
     [ "$provider" = "python-extractor" ] && dep_ch "python3"

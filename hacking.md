@@ -98,6 +98,13 @@ Sometimes a resolution can't be determined, in this case have the regex match fo
 The output of the `get_links` function needs to be concatenated into the `links` variable - with a single call if there's only one source, or with the asynchronous mode if there are more.
 From here the `get_episode_url` function will continue with quality selection which you need not to alter.
 
+The Python helper also has an opt-in server protocol. Keep the legacy
+`anime-extractor episode` output unchanged when no server option is present.
+`anime-extractor servers` writes sanitized TSV candidate metadata to stdout;
+diagnostics go to stderr, and embed URLs, signed stream URLs, cookies, and
+tokens must not be included in the TSV. `episode --server ID` rediscovers the
+episode and resolves only that candidate.
+
 ## Other functionality
 Assuming you completed all the necessary modifications, animux should completely work for you now.
 The UI and the history system works as long as you keep the structure of the original code and the format of the responses.
