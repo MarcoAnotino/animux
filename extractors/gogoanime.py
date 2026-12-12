@@ -532,18 +532,40 @@ class GogoanimeExtractor(BaseAnimeExtractor):
     def _search_tokens(self, value):
         return set(re.findall(r"[a-z0-9]+", str(value or "").lower()))
 
+    def _strip_dub_suffix(self, value):
+        text = _clean_text(str(value or ""))
+        text = re.sub(r"\s*\((?:english\s+)?dub\)\s*$", "", text, flags=re.IGNORECASE)
+        return text.strip()
+
+    def _title_matches_mode(self, title, dub=False):
+        lowered = _clean_text(str(title or "")).casefold()
+        is_english_dub = bool(re.search(r"\((?:english\s+)?dub\)\s*$", lowered))
+        is_other_dub = "japanese dub" in lowered or "spanish dub" in lowered
+        if dub:
+            return is_english_dub and not is_other_dub
+        return not is_english_dub
+
     def _candidate_score(self, query, series_url, title):
-        query_slug = self._slug_from_title(query)
+        query_slug = self._slug_from_title(self._strip_dub_suffix(query))
         candidate_slug = self._slug_from_title(series_url)
-        if query_slug and query_slug == candidate_slug:
+        candidate_slug = re.sub(r"-(?:english-)?dub$", "", candidate_slug)
+        title_base = self._strip_dub_suffix(title)
+        title_slug = self._slug_from_title(title_base)
+
+        if query_slug and query_slug in {candidate_slug, title_slug}:
             return 1000
 
         query_tokens = self._search_tokens(query_slug.replace("-", " "))
-        title_tokens = self._search_tokens(title)
+        title_tokens = self._search_tokens(title_base)
         slug_tokens = self._search_tokens(candidate_slug.replace("-", " "))
-        score = len(query_tokens & (title_tokens | slug_tokens)) * 10
+        matched = query_tokens & (title_tokens | slug_tokens)
+        if not matched:
+            return 0
 
-        if "slime" in query_tokens and "slime" in (title_tokens | slug_tokens):
+        score = len(matched) * 20
+        if query_tokens and matched == query_tokens:
+            score += 100
+        if title_slug.startswith(query_slug) and query_slug:
             score += 25
         if "season" in query_tokens and "season" in (title_tokens | slug_tokens):
             score += 5
@@ -597,26 +619,66 @@ class GogoanimeExtractor(BaseAnimeExtractor):
         return candidates
 
     def search(self, query, lang="en", dub=False, **kwargs):
-        """Search Gogoanime .or.at and fall back to the direct slug URL."""
-        original_query = str(query or "").strip()
-        search_query = original_query
-        if dub and "dub" not in search_query.lower():
-            search_query += " dub"
+        """Search the current .or.at catalogue without mixing sub/dub results."""
+        original_query = _clean_text(str(query or ""))
+        if not original_query:
+            return []
 
-        search_url = f"https://gogoanime.or.at/?s={urllib.parse.quote_plus(search_query)}"
-        self._debug(f"[gogoanime][debug] search(): query={original_query!r}")
+        self._debug(f"[gogoanime][debug] search(): query={original_query!r} dub={dub}")
+        pages = []
+
+        # The WordPress search route sometimes returns a generic/latest grid. Keep
+        # it as the cheap first request, but never trust unrelated rows.
+        search_url = f"{self.base_url}/?s={urllib.parse.quote_plus(original_query)}"
         self._debug(f"[gogoanime][debug] search URL: {search_url}")
         html = self._download_webpage(search_url)
+        if html:
+            pages.append(html)
+
+        def collect(page):
+            rows = []
+            for series_url, title in self._search_candidates_from_html(page):
+                if not self._title_matches_mode(title, dub=dub):
+                    continue
+                score = self._candidate_score(original_query, series_url, title)
+                if score <= 0:
+                    continue
+                rows.append((score, series_url, title))
+            return rows
+
+        ranked = []
+        for page in pages:
+            ranked.extend(collect(page))
+
+        # If the normal search did not produce an exact title, use the site's
+        # current A-Z catalogue. It contains both Sub and explicit (Dub) entries
+        # and is more stable than the WordPress search template.
+        if not any(score >= 1000 for score, _, _ in ranked):
+            list_url = f"{self.base_url}/anime/list-mode/"
+            self._debug(f"[gogoanime][debug] list-mode fallback: {list_url}")
+            list_html = self._download_webpage(list_url)
+            if list_html:
+                ranked.extend(collect(list_html))
+
+        # Deduplicate by series URL while retaining the best-scored title.
+        best_by_url = {}
+        for score, series_url, title in ranked:
+            previous = best_by_url.get(series_url)
+            if previous is None or score > previous[0]:
+                best_by_url[series_url] = (score, title)
+
+        candidates = [
+            (score, series_url, title)
+            for series_url, (score, title) in best_by_url.items()
+        ]
+        candidates.sort(key=lambda item: (-item[0], len(item[2]), item[2].casefold()))
+        self._debug(
+            "[gogoanime][debug] resultados search(): "
+            + json.dumps(candidates, ensure_ascii=False)
+        )
 
         results = []
-        candidates = self._search_candidates_from_html(html)
-        candidates.sort(
-            key=lambda item: self._candidate_score(original_query, item[0], item[1]),
-            reverse=True,
-        )
-        self._debug(f"[gogoanime][debug] resultados search(): {json.dumps(candidates, ensure_ascii=False)}")
-
-        for series_url, title in candidates:
+        for _, series_url, title in candidates[:12]:
             try:
                 results.append(self._result_from_series_url(series_url, title, dub=dub))
             except Exception as exc:
@@ -625,20 +687,31 @@ class GogoanimeExtractor(BaseAnimeExtractor):
         if results:
             return results
 
-        slug = self._slug_from_title(original_query)
-        series_url = self._series_url_from_slug(slug)
-        self._debug(f"[gogoanime][debug] slug fallback: {slug}")
-        self._debug(f"[gogoanime][debug] url serie fallback: {series_url}")
-        try:
-            fallback = self._result_from_series_url(
-                series_url,
-                slug.replace("-", " ").title(),
-                dub=dub,
-            )
-        except Exception as exc:
-            self._debug(f"[gogoanime][debug] fallback directo falló: {exc}")
-            return []
-        return [fallback]
+        # Last-resort deterministic slugs. English dub entries on the current
+        # catalogue conventionally use a -dub suffix.
+        base_slug = self._slug_from_title(original_query)
+        slug_candidates = []
+        if dub:
+            slug_candidates.append(f"{base_slug}-dub")
+        slug_candidates.append(base_slug)
+
+        for slug in slug_candidates:
+            if not slug:
+                continue
+            series_url = self._series_url_from_slug(slug)
+            self._debug(f"[gogoanime][debug] slug fallback: {slug}")
+            try:
+                fallback = self._result_from_series_url(
+                    series_url,
+                    original_query + (" (Dub)" if dub else ""),
+                    dub=dub,
+                )
+            except Exception as exc:
+                self._debug(f"[gogoanime][debug] fallback directo falló: {exc}")
+                continue
+            if self._title_matches_mode(fallback["title"], dub=dub):
+                return [fallback]
+        return []
 
     def episodes(self, anime_url):
         """Obtiene la lista de episodios desde el contenedor eplister de forma aislada"""
@@ -1002,3 +1075,5 @@ class GogoanimeExtractor(BaseAnimeExtractor):
                 }
             ],
         }
+
+

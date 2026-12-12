@@ -1,3 +1,4 @@
+
 .TH ANIMUX 1 "July 5, 2026" "animux 0.1.0" "User Commands"
 .SH NAME
 animux \- browse and watch anime from your terminal
@@ -16,7 +17,7 @@ Spanish subtitles: JKanime, AnimeFLV, AnimeFenix, TioAnime, AnimeAV1.
 .IP \(bu 2
 Spanish dub: MonosChinos, AnimeFLV, AnimeAV1.
 .IP \(bu 2
-English: AllAnime first, then Gogoanime when search or episode resolution fails.
+English: AniDB first for subtitles and dub, then AniZone, then Gogoanime when search or episode resolution fails.
 .PP
 The interactive main menu includes a personal anime library. It can save shows
 for later, track watched episodes, mark completed or dropped shows, keep
@@ -54,8 +55,9 @@ allanime and python-extractor retain the legacy backend meaning.
 Set best, worst, stable, 360, 480, 720, or 1080.
 .TP
 .BR \-\-stream-profile " " \fIPROFILE\fR
-Select default, stable, or low-latency. Default preserves existing player
-arguments. Stable probes a bounded byte range only during automatic selection.
+Select default, stable, or low-latency. Default and stable give mpv and IINA a
+large read-ahead buffer; low-latency adds no buffer options. Stable also probes
+a bounded byte range of each candidate server during automatic selection.
 .TP
 .BR \-\-source " " \fISOURCE_ID\fR
 Select one site/source without silent fallback to another site.
@@ -137,11 +139,19 @@ a different embed.
 Default site/source ID, or auto. ANI_CLI_SOURCE is the legacy fallback.
 .TP
 .B ANIMUX_STREAM_PROFILE
-Streaming profile. ANI_CLI_STREAM_PROFILE is the legacy fallback. Stable mpv
-options are added only when reported by mpv --list-options.
+Streaming profile. ANI_CLI_STREAM_PROFILE is the legacy fallback. mpv buffer
+options are added only when reported by mpv --list-options; IINA receives them
+as --mpv-* options.
 .TP
 .B ANIMUX_CACHE_SECS, ANIMUX_READAHEAD_SECS, ANIMUX_DEMUXER_MAX_BYTES, ANIMUX_NETWORK_TIMEOUT
-Validated stable-profile mpv tuning values.
+Validated player buffer values. Defaults: 600, 600, 512MiB, 15.
+.TP
+.B ANIMUX_HLS_PREFETCH
+Set to 0 to play HLS streams directly instead of through the local proxy that
+downloads upcoming segments in parallel.
+.TP
+.B ANIMUX_SPEED_CHECK
+Set to 0 to skip measuring each stream's CDN speed before playback.
 .TP
 .B ANIMUX_HIST_DIR
 Watch-history directory. The default is
@@ -239,3 +249,5 @@ starting point for this project:
 https://github.com/pystardust/ani-cli
 .SH LICENSE
 GNU General Public License v3.0 or later.
+
+

@@ -1,3 +1,4 @@
+
 # Animux
 
 ![Animux image](.assets/animux.png)
@@ -68,12 +69,22 @@ Animux automatically chooses the best internal source based on the selected mode
 
 ### English subtitles
 
-English mode keeps AllAnime as the primary provider. If search returns no
-results, or an episode has no usable stream, Animux retries through Gogoanime.
+English mode uses AniZone as the primary provider for both subtitles and
+English dub; it exposes a VARYG HLS player, English softsubs, and multi-audio
+tracks. Gogoanime remains the fallback when AniZone has no usable result or
+stream.
 
 ```text
-English subtitles/dub → AllAnime → Gogoanime
+English subtitles/dub → AniZone → Gogoanime
 ```
+
+AniDB (`anidb.app`) shut down in December 2026 and now redirects every page to
+an app landing page, so it is no longer queried. Saved `anidb:` entries in
+history and the library still play: they are resolved by title through the
+active sources.
+
+AniDB requests prefer ani-cli-compatible `curl-impersonate` wrappers when
+available, then `curl-cffi --impersonate chrome`, and finally ordinary `curl`.
 
 ### Spanish subtitles
 
@@ -289,9 +300,27 @@ animux --stream-profile stable -q stable "frieren"
 animux --stream-profile stable -q 720p "frieren"
 ```
 
-`default` keeps the existing player arguments. For mpv, `stable` adds cache,
-read-ahead, buffer-size, and network-timeout options only when the installed
-`mpv --list-options` reports support. Explicit numeric quality remains
+`default` and `stable` both give mpv and IINA a large read-ahead buffer
+(10 minutes / 512 MiB by default, see `ANIMUX_CACHE_SECS`,
+`ANIMUX_READAHEAD_SECS`, `ANIMUX_DEMUXER_MAX_BYTES`) and wait for 5 seconds of
+buffer before resuming after a stall, instead of stuttering every few seconds.
+mpv options are added only when `mpv --list-options` reports support; IINA
+receives them as `--mpv-*` options. `low-latency` adds none.
+
+### Smooth playback on slow CDNs
+
+Many anime CDNs cap the speed of each connection below the stream's bitrate,
+while players download HLS segments one at a time. Animux therefore:
+
+* plays HLS streams in mpv/IINA through a local prefetch proxy on `127.0.0.1`
+  that downloads the next segments in parallel (same bytes, same quality;
+  memory only; it exits after 15 idle minutes). Disable with
+  `ANIMUX_HLS_PREFETCH=0`.
+* measures, before playback, how fast three segments download in parallel
+  compared to the stream's real bitrate. When a CDN cannot keep up, it tries up
+  to two more sources at the same quality and keeps the fastest. A web-player
+  fallback never replaces a native stream. Disable with `ANIMUX_SPEED_CHECK=0`.
+ Explicit numeric quality remains
 unchanged. Detached players can only be verified as successfully launched;
 that is not confirmation that playback continued.
 
@@ -422,6 +451,8 @@ ANIMUX_CACHE_SECS
 ANIMUX_READAHEAD_SECS
 ANIMUX_DEMUXER_MAX_BYTES
 ANIMUX_NETWORK_TIMEOUT
+ANIMUX_HLS_PREFETCH
+ANIMUX_SPEED_CHECK
 ANIMUX_LOG
 ANIMUX_HIST_DIR
 ANIMUX_LIBRARY_FILE
@@ -664,3 +695,5 @@ Animux does not host, upload, store, or distribute media files.
 It is a terminal interface for browsing and opening publicly available sources. Users are responsible for complying with applicable laws and the terms of service of any websites or providers they access.
 
 Animux is not affiliated with, endorsed by, or officially connected to any anime provider, streaming website, or media distributor.
+
+

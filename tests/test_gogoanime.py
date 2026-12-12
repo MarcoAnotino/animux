@@ -55,12 +55,35 @@ class TestGogoanimeExtractor(unittest.TestCase):
             ]
             results = self.extractor.search("ore dake level")
             expected_url = self.extractor.base_url + "/?s=ore+dake+level"
-            mock_download.assert_called_once_with(expected_url)
-            self.assertEqual(len(results), 3)
+            self.assertEqual(mock_download.call_args_list[0].args, (expected_url,))
+            self.assertEqual(
+                mock_download.call_args_list[1].args,
+                (self.extractor.base_url + "/anime/list-mode/",),
+            )
+            self.assertEqual(len(results), 1)
             self.assertEqual(results[0]['id'], f"gogoanime:{self.extractor.base_url}/anime/ore-dake-level-up-na-ken/")
             self.assertEqual(results[0]['title'], "Ore dake Level Up na Ken")
             self.assertEqual(results[0]['total_episodes'], 3)
-            self.assertEqual(mock_episodes.call_count, 3)
+            self.assertEqual(mock_episodes.call_count, 1)
+
+    @patch.object(GogoanimeExtractor, '_download_webpage')
+    def test_list_mode_separates_sub_and_english_dub(self, mock_download):
+        list_html = """
+        <a href="/anime/solo-leveling/">Solo Leveling</a>
+        <a href="/anime/solo-leveling-dub/">Solo Leveling (Dub)</a>
+        <a href="/anime/solo-leveling-season-2-arise-from-the-shadow/">Solo Leveling Season 2: Arise from the Shadow</a>
+        <a href="/anime/solo-leveling-season-2-arise-from-the-shadow-dub/">Solo Leveling Season 2: Arise from the Shadow (Dub)</a>
+        """
+        mock_download.side_effect = ["<html></html>", list_html, "<html></html>", list_html]
+        with patch.object(GogoanimeExtractor, 'episodes', return_value=[{"url": "x", "episode": "1"}]):
+            sub = self.extractor.search("solo leveling", dub=False)
+            dub = self.extractor.search("solo leveling", dub=True)
+        self.assertTrue(sub)
+        self.assertTrue(dub)
+        self.assertEqual(sub[0]["title"], "Solo Leveling")
+        self.assertEqual(dub[0]["title"], "Solo Leveling (Dub)")
+        self.assertTrue(all("(Dub)" not in item["title"] for item in sub))
+        self.assertTrue(all("(Dub)" in item["title"] for item in dub))
 
     @patch.object(GogoanimeExtractor, '_download_webpage')
     def test_list_episodes(self, mock_download):
@@ -102,3 +125,5 @@ class TestGogoanimeExtractor(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+

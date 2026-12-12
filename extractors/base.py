@@ -1,3 +1,4 @@
+
 import json
 import os
 import re
@@ -31,6 +32,8 @@ SUPPORTED_SOURCES = (
     "animefenix",
     "monoschino",
     "gogoanime",
+    "anidb",
+    "anizone",
 )
 
 
@@ -627,3 +630,5 @@ class BaseAnimeExtractor:
                 executor.shutdown(wait=True)
 
         return video_url, chosen_iframe
+
+

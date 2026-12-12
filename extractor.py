@@ -1,8 +1,11 @@
+
 #!/usr/bin/env python3
 import re
 import sys
 
 from extractors import (
+    AniDBExtractor,
+    AniZoneExtractor,
     AnimeAV1Extractor,
     AnimeFenixExtractor,
     AnimeExtractor,
@@ -156,6 +159,9 @@ def print_episode_result(result, include_server=False):
             print("series_url >" + result["series_url"])
     if result.get("referer"):
         print("referer >" + result["referer"])
+    for key in ("audio_lang", "subtitle_url", "subtitle_lang"):
+        if result.get(key):
+            print(f"{key} >{result[key]}")
     if include_server:
         for key in (
             "candidate_id",
@@ -172,6 +178,44 @@ def print_episode_result(result, include_server=False):
     print("extractor >" + result["extractor"], file=sys.stderr)
 
 
+def hls_proxy_command(args):
+    """hls-proxy [--referer URL] [--idle-timeout SECS] [--workers N] [--ahead N] <url>"""
+    from extractors.hls_proxy import run_proxy
+
+    options = {"referer": "", "idle_timeout": 900.0, "workers": 6, "ahead": 8}
+    converters = {
+        "--referer": ("referer", str),
+        "--idle-timeout": ("idle_timeout", float),
+        "--workers": ("workers", int),
+        "--ahead": ("ahead", int),
+    }
+    positional = []
+    index = 0
+    while index < len(args):
+        flag = args[index]
+        if flag in converters and index + 1 < len(args):
+            name, convert = converters[flag]
+            try:
+                options[name] = convert(args[index + 1])
+            except ValueError:
+                print(f"hls-proxy: invalid value for {flag}", file=sys.stderr)
+                return 2
+            index += 2
+            continue
+        positional.append(flag)
+        index += 1
+    if len(positional) != 1 or not positional[0].startswith(("http://", "https://")):
+        print(
+            "Usage: extractor.py hls-proxy [--referer URL] [--idle-timeout SECS] "
+            "[--workers N] [--ahead N] <url>",
+            file=sys.stderr,
+        )
+        return 2
+    options["workers"] = max(1, min(options["workers"], 16))
+    options["ahead"] = max(0, min(options["ahead"], 32))
+    return run_proxy(positional[0], **options)
+
+
 def main():
     if len(sys.argv) < 2:
         print("Usage: extractor.py <url> [fallback-url ...]", file=sys.stderr)
@@ -180,10 +224,14 @@ def main():
         print("       extractor.py sources [--lang en|es] [--dub] <id> <episode> [title]", file=sys.stderr)
         print("       extractor.py servers [--lang en|es] [--dub] [--source id] <id> <episode> [title]", file=sys.stderr)
         print("       extractor.py episode [--lang en|es] [--dub] [--source id] [--server id] <id> <episode> [title]", file=sys.stderr)
+        print("       extractor.py hls-proxy [--referer URL] [--idle-timeout SECS] <url>", file=sys.stderr)
         return 1
 
-    extractor = AnimeExtractor()
     args = sys.argv[1:]
+    if args[0] == "hls-proxy":
+        return hls_proxy_command(args[1:])
+
+    extractor = AnimeExtractor()
 
     if args[0] in {"search", "episodes", "sources", "servers", "episode"}:
         command = args.pop(0)
@@ -215,7 +263,13 @@ def main():
                 for result in extractor.search(query, dub=dub, lang=lang):
                     identifier = str(result["id"]).replace("\t", " ").replace("\n", " ")
                     title = str(result["title"]).replace("\t", " ").replace("\n", " ")
-                    print(f"{identifier}\t{title} ({result['total_episodes']} episodes)")
+                    total = result.get("total_episodes", 0)
+                    try:
+                        total_value = int(total)
+                    except (TypeError, ValueError):
+                        total_value = 0
+                    suffix = f" ({total_value} episodes)" if total_value > 0 else ""
+                    print(f"{identifier}\t{title}{suffix}")
 
             elif command == "episodes":
                 if len(args) != 1:
@@ -335,3 +389,5 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+

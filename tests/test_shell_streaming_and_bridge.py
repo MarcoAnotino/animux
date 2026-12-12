@@ -1,3 +1,4 @@
+
 import os
 import pathlib
 import re
@@ -48,14 +49,35 @@ class ShellHarness(unittest.TestCase):
         return result.stdout
 
 
+BUFFER_VARS = """
+stream_cache_secs=600
+stream_readahead_secs=600
+stream_demuxer_max_bytes=512MiB
+stream_network_timeout=15
+"""
+
+ALL_MPV_OPTIONS = """
+mpv() {
+  printf '%s\n' \
+    ' --cache Flag' \
+    ' --cache-secs Double' \
+    ' --cache-pause-wait Float' \
+    ' --demuxer-readahead-secs Double' \
+    ' --demuxer-max-bytes ByteSize' \
+    ' --network-timeout Double'
+}
+"""
+
+
 class StreamProfileShellTests(ShellHarness):
-    def test_default_profile_is_argument_identical_and_does_not_query_mpv(self):
+    def test_default_profile_buffers_aggressively_in_mpv(self):
         output = self.run_shell(
             self.functions(
                 "mpv_option_supported", "build_stream_player_options"
             )
+            + ALL_MPV_OPTIONS
+            + BUFFER_VARS
             + """
-mpv() { printf '%s\n' unexpected; return 1; }
 stream_profile=default
 player_function=mpv
 stream_player_options=preexisting
@@ -63,7 +85,66 @@ build_stream_player_options
 printf '%s' "$stream_player_options"
 """
         )
+        self.assertNotIn("preexisting", output)
+        self.assertIn("--cache=yes", output)
+        self.assertIn("--cache-secs=600", output)
+        self.assertIn("--demuxer-readahead-secs=600", output)
+        self.assertIn("--demuxer-max-bytes=512MiB", output)
+        self.assertIn("--cache-pause-wait=5", output)
+
+    def test_iina_receives_buffer_options_with_mpv_prefix(self):
+        for player in ("iina", "/Applications/IINA.app/Contents/MacOS/iina-cli"):
+            with self.subTest(player=player):
+                output = self.run_shell(
+                    self.functions(
+                        "mpv_option_supported", "build_stream_player_options"
+                    )
+                    + BUFFER_VARS
+                    + f"""
+iina() {{ printf '%s\\n' unexpected; return 1; }}
+stream_profile=default
+player_function='{player}'
+build_stream_player_options
+printf '%s' "$stream_player_options"
+"""
+                )
+                self.assertNotIn("unexpected", output)
+                self.assertIn("--mpv-cache=yes", output)
+                self.assertIn("--mpv-cache-secs=600", output)
+                self.assertIn("--mpv-demuxer-readahead-secs=600", output)
+                self.assertIn("--mpv-demuxer-max-bytes=512MiB", output)
+                self.assertIn("--mpv-cache-pause-wait=5", output)
+                self.assertNotIn(" --cache=", output)
+
+    def test_low_latency_profile_adds_no_buffer_options(self):
+        output = self.run_shell(
+            self.functions(
+                "mpv_option_supported", "build_stream_player_options"
+            )
+            + ALL_MPV_OPTIONS
+            + BUFFER_VARS
+            + """
+stream_profile=low-latency
+player_function=mpv
+build_stream_player_options
+printf '%s' "$stream_player_options"
+"""
+        )
         self.assertEqual(output, "")
+
+    def test_iina_launch_lines_pass_stream_player_options(self):
+        iina_lines = [
+            line for line in self.source.splitlines()
+            if "nohup $player_function --no-stdin" in line
+        ]
+        self.assertEqual(len(iina_lines), 2)
+        for line in iina_lines:
+            self.assertIn("$stream_player_options", line)
+
+    def test_buffer_defaults_hold_several_minutes_of_video(self):
+        self.assertIn("ANI_CLI_CACHE_SECS:-600}", self.source)
+        self.assertIn("ANI_CLI_READAHEAD_SECS:-600}", self.source)
+        self.assertIn("ANI_CLI_DEMUXER_MAX_BYTES:-512MiB}", self.source)
 
     def test_stable_adds_only_options_reported_by_installed_mpv(self):
         output = self.run_shell(
@@ -133,6 +214,16 @@ printf '%s' "$stream_player_options"
                 self.assertNotEqual(result.returncode, 0)
 
 
+class EnglishTrackForwardingTests(ShellHarness):
+    def test_anizone_audio_and_subtitles_are_forwarded_to_mpv_and_iina(self):
+        self.assertIn('provider_audio_lang=', self.source)
+        self.assertIn('provider_subtitle_url=', self.source)
+        self.assertIn('--alang=$provider_audio_lang', self.source)
+        self.assertIn('--sub-file=$provider_subtitle_url', self.source)
+        self.assertIn('--mpv-alang=$provider_audio_lang', self.source)
+        self.assertIn('--mpv-sub-file=$provider_subtitle_url', self.source)
+
+
 class EnvironmentBridgeParityTests(ShellHarness):
     def test_every_explicit_animux_bridge_preserves_values_and_precedence(self):
         prefix = self.source.split("# Metadata cache.", 1)[0]
@@ -194,3 +285,83 @@ class EnvironmentBridgeParityTests(ShellHarness):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+
+class HlsPrefetchShellTests(ShellHarness):
+    def run_prepare(self, player, url, extractor_body, extra=""):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = pathlib.Path(tmp) / "anime-extractor"
+            fake.write_text("#!/bin/sh\n" + extractor_body)
+            fake.chmod(0o755)
+            return self.run_shell(
+                self.functions("animux_hls_prefetch_eligible", "animux_prepare_play_url")
+                + f"""
+animux_anime_extractor='{fake}'
+player_function='{player}'
+episode='{url}'
+refr_flag='--referrer=https://site.example/'
+provider_protocol=''
+selected_protocol=''
+{extra}
+animux_prepare_play_url
+printf '%s|%s' "$_animux_play_url" "$(cat '{tmp}/args' 2>/dev/null)"
+""",
+                env={"TMPDIR": tmp},
+            )
+
+    FAKE_PROXY = (
+        'printf "%s\\n" "$@" > "$(dirname "$0")/args"\n'
+        'printf "%s\\n" http://127.0.0.1:4321/p/0.m3u8\n'
+        "sleep 30\n"
+    )
+
+    def test_hls_streams_are_played_through_the_local_prefetch_proxy(self):
+        for player in ("mpv", "iina", "/Applications/IINA.app/Contents/MacOS/iina-cli"):
+            with self.subTest(player=player):
+                output = self.run_prepare(
+                    player, "https://cdn.example/x/master.m3u8?token=1", self.FAKE_PROXY
+                )
+                url, args = output.split("|", 1)
+                self.assertEqual(url, "http://127.0.0.1:4321/p/0.m3u8")
+                self.assertEqual(
+                    args.split(),
+                    ["hls-proxy", "--referer", "https://site.example/",
+                     "https://cdn.example/x/master.m3u8?token=1"],
+                )
+
+    def test_protocol_metadata_marks_extensionless_hls(self):
+        output = self.run_prepare(
+            "mpv", "https://cdn.example/stream?id=9", self.FAKE_PROXY,
+            extra="provider_protocol=m3u8_native",
+        )
+        self.assertTrue(output.startswith("http://127.0.0.1:4321/"))
+
+    def test_direct_files_other_players_and_opt_out_keep_the_original_url(self):
+        cases = (
+            ("mpv", "https://cdn.example/x/video.mp4", ""),
+            ("vlc", "https://cdn.example/x/master.m3u8", ""),
+            ("mpv", "https://cdn.example/x/master.m3u8", "ANIMUX_HLS_PREFETCH=0"),
+        )
+        for player, url, extra in cases:
+            with self.subTest(player=player, url=url, extra=extra):
+                output = self.run_prepare(player, url, self.FAKE_PROXY, extra=extra)
+                self.assertEqual(output, f"{url}|")
+
+    def test_proxy_start_failure_falls_back_to_the_original_url(self):
+        output = self.run_prepare(
+            "mpv", "https://cdn.example/x/master.m3u8", "exit 1\n"
+        )
+        self.assertEqual(output, "https://cdn.example/x/master.m3u8|")
+
+    def test_mpv_and_iina_launch_the_prepared_url(self):
+        launch_lines = [
+            line for line in self.source.splitlines()
+            if "force-media-title" in line and "$player_function" in line
+            and ("mpv-force-media-title" in line or "$skip_flag" in line)
+        ]
+        self.assertEqual(len(launch_lines), 4)
+        for line in launch_lines:
+            self.assertIn('"$_animux_play_url"', line)
+            self.assertNotIn('"$episode"', line)

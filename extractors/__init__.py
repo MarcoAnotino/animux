@@ -1,3 +1,4 @@
+
 import concurrent.futures
 import difflib
 import re
@@ -7,6 +8,8 @@ import urllib.parse
 from dataclasses import dataclass
 
 from .animeav1 import AnimeAV1Extractor
+from .anidb import AniDBExtractor
+from .anizone import AniZoneExtractor
 from .animefenix import AnimeFenixExtractor
 from .animeflv import AnimeFLVExtractor
 from .base import SUPPORTED_SOURCES, _split_source_id
@@ -14,7 +17,14 @@ from .gogoanime import GogoanimeExtractor
 from .jkanime import JkanimeExtractor
 from .monoschino import MonoschinoExtractor
 from .tioanime import TioAnimeExtractor
-from .streaming import choose_stable_quality, choose_stable_stream
+import os
+import sys
+
+from .streaming import (
+    choose_stable_quality,
+    choose_stable_stream,
+    probe_hls_throughput,
+)
 
 
 SOURCE_ORDER = {
@@ -22,9 +32,21 @@ SOURCE_ORDER = {
         "jkanime", "animeflv", "animefenix", "tioanime", "animeav1"
     ),
     ("es", True): ("monoschino", "animeflv", "animeav1"),
-    ("en", False): ("gogoanime",),
-    ("en", True): ("gogoanime",),
+    ("en", False): ("anizone", "gogoanime"),
+    ("en", True): ("anizone", "gogoanime"),
 }
+
+# Sources whose site has shut down.  Saved IDs from them (history, library)
+# are resolved by title through the active sources instead of timing out.
+# anidb.app now redirects every path to an app landing page (2026-12).
+RETIRED_SOURCES = frozenset({"anidb"})
+
+# A stream counts as sustainable when parallel segment downloads run at least
+# this many times faster than its real bitrate.  Slower streams make the
+# orchestrator try up to SPEED_FALLBACK_SOURCES more sources at the same
+# quality and keep the fastest.
+SUSTAINABLE_SPEED_RATIO = 1.2
+SPEED_FALLBACK_SOURCES = 2
 
 SOURCE_LABELS = {
     "jkanime": "JKanime",
@@ -34,6 +56,8 @@ SOURCE_LABELS = {
     "animeav1": "AnimeAV1",
     "monoschino": "MonosChinos",
     "gogoanime": "Gogoanime",
+    "anidb": "AniDB",
+    "anizone": "AniZone",
 }
 
 
@@ -83,8 +107,67 @@ EXTRACTOR_CLASSES = (
     TioAnimeExtractor,
     AnimeAV1Extractor,
     MonoschinoExtractor,
+    AniDBExtractor,
+    AniZoneExtractor,
     GogoanimeExtractor,
 )
+
+
+def _is_hls_result(result):
+    url = urllib.parse.urlsplit(str(result.get("url") or "")).path.lower()
+    return url.endswith(".m3u8") or "m3u8" in str(result.get("ext") or "").lower()
+
+
+def _is_web_player_result(result):
+    return str(result.get("ext") or "").lower() == "html"
+
+
+class _SpeedSelection:
+    """Pick, among resolved sources, one whose CDN keeps up with the stream.
+
+    accept() returns True when the caller should stop and use best().
+    """
+
+    def __init__(self, probe, enabled=True):
+        self._probe = probe
+        self._enabled = enabled
+        self._slow = []
+        self._final = None
+
+    def best(self):
+        if self._final is not None:
+            return self._final
+        if self._slow:
+            return max(self._slow, key=lambda item: item[0])[1]
+        return None
+
+    def accept(self, extractor, result):
+        if not self._enabled:
+            self._final = result
+            return True
+        if _is_web_player_result(result) and self._slow:
+            return False
+        if not _is_hls_result(result):
+            self._final = result
+            return True
+        measured = self._probe(result.get("url", ""), result.get("referer", ""))
+        ratio = getattr(measured, "ratio", None)
+        if ratio is None:
+            if self._slow:
+                return False
+            self._final = result
+            return True
+        if ratio >= SUSTAINABLE_SPEED_RATIO:
+            self._final = result
+            return True
+        label = SOURCE_LABELS.get(extractor.site_name, extractor.site_name)
+        print(
+            f"[animux] {label}: el CDN descarga a {ratio:.1f}x del bitrate; "
+            "buscando una fuente más rápida con la misma calidad.",
+            file=sys.stderr,
+        )
+        self._slow.append((ratio, result))
+        return len(self._slow) > SPEED_FALLBACK_SOURCES
 
 
 class AnimeExtractor:
@@ -102,6 +185,7 @@ class AnimeExtractor:
         self._source_match_cache = {}
         self._session_server_scores = {}
         self._preferred_servers = {}
+        self.stream_probe = probe_hls_throughput
 
     @staticmethod
     def _normalized_title(value):
@@ -194,7 +278,7 @@ class AnimeExtractor:
     ):
         source, identifier = _split_source_id(title_or_id)
         requested_title = title or (
-            self._fallback_title(identifier) if source else str(identifier)
+            self._fallback_title(identifier, source) if source else str(identifier)
         )
         if stop_event.is_set():
             raise TimeoutError("cancelled")
@@ -202,7 +286,7 @@ class AnimeExtractor:
         if source == extractor.site_name:
             matches = [{
                 "id": title_or_id,
-                "title": title or self._fallback_title(identifier),
+                "title": title or self._fallback_title(identifier, source),
                 "extractor": source,
             }]
         else:
@@ -321,7 +405,11 @@ class AnimeExtractor:
         seen = set()
         ordered = []
         for source in source_order:
-            if source in seen or source not in extractors_by_source:
+            if (
+                source in seen
+                or source in RETIRED_SOURCES
+                or source not in extractors_by_source
+            ):
                 continue
             seen.add(source)
             ordered.append(extractors_by_source[source])
@@ -332,9 +420,12 @@ class AnimeExtractor:
         ]
 
     @staticmethod
-    def _fallback_title(identifier):
+    def _fallback_title(identifier, source=None):
         value = urllib.parse.unquote(str(identifier or "").rstrip("/"))
         value = value.rsplit("/", 1)[-1]
+        if source == "anidb":
+            # AniDB slugs end in their catalogue id: "solo-leveling-4883".
+            value = re.sub(r"-\d+$", "", value)
         return value.replace("-", " ").replace("_", " ")
 
     @staticmethod
@@ -451,6 +542,28 @@ class AnimeExtractor:
         self._source_match_cache[cache_key] = tuple(results)
         return results
 
+    def _best_episode_match(self, extractor, requested_title, episode, dub=False):
+        """Return the best title match that actually contains the episode."""
+        matches = extractor.search(requested_title, dub=dub)
+        if not matches:
+            return None
+        ranked = sorted(
+            ((self._match_score(requested_title, item), item) for item in matches),
+            key=lambda pair: pair[0],
+            reverse=True,
+        )
+        requested_episode = str(episode)
+        for score, item in ranked:
+            if score < 0.58:
+                continue
+            try:
+                episodes = extractor.list_episodes(item["id"], dub=dub)
+            except Exception:
+                continue
+            if requested_episode in {str(value) for value in episodes}:
+                return score, item
+        return None
+
     def resolve_episode_source(
         self,
         source_id,
@@ -490,49 +603,49 @@ class AnimeExtractor:
                 f"Fuente no compatible con idioma/modo: {source_id}"
             )
 
-        original_source, _ = _split_source_id(title_or_id)
+        original_source, original_identifier = _split_source_id(title_or_id)
         if original_source == source_id:
             request_id = title_or_id
             matched_title = title or self._fallback_title(title_or_id)
         else:
-            candidates = self.list_episode_sources(
-                title_or_id,
-                episode,
-                lang=lang,
-                dub=dub,
-                title=title,
+            requested_title = title or self._fallback_title(
+                original_identifier, original_source
             )
-            selected = next(
-                (item for item in candidates if item.source_id == source_id),
-                None,
-            )
-            if selected is None or selected.status != "available":
-                status = selected.status if selected else "unsupported"
-                reason = selected.failure_reason if selected else ""
-                raise RuntimeError(
-                    f"{source_id}: episodio no disponible ({status})"
-                    + (f": {reason}" if reason else "")
+            try:
+                selected_match = self._best_episode_match(
+                    extractor, requested_title, episode, dub=dub
                 )
-            request_id = selected.anime_id
-            matched_title = selected.anime_title
+            except Exception as exc:
+                raise RuntimeError(f"{source_id}: {exc}") from exc
+            if selected_match is None:
+                raise RuntimeError(
+                    f"{source_id}: episodio no disponible (unavailable): "
+                    "no matching title/episode"
+                )
+            _, matched = selected_match
+            request_id = str(matched["id"])
+            matched_title = str(matched.get("title", requested_title))
 
-        if server == "auto" and (
-            stream_profile == "stable" or quality == "stable"
-        ):
-            result = self._resolve_stable_server(
-                extractor,
-                request_id,
-                episode,
-                dub=dub,
-                quality=quality,
-                preferred_server=preferred_server,
-            )
-        elif server == "auto":
-            result = extractor.get_episode(request_id, episode, dub=dub)
-        else:
-            result = extractor.resolve_episode_server(
-                request_id, episode, server_id=server, dub=dub
-            )
+        try:
+            if server == "auto" and (
+                stream_profile == "stable" or quality == "stable"
+            ):
+                result = self._resolve_stable_server(
+                    extractor,
+                    request_id,
+                    episode,
+                    dub=dub,
+                    quality=quality,
+                    preferred_server=preferred_server,
+                )
+            elif server == "auto":
+                result = extractor.get_episode(request_id, episode, dub=dub)
+            else:
+                result = extractor.resolve_episode_server(
+                    request_id, episode, server_id=server, dub=dub
+                )
+        except Exception as exc:
+            raise RuntimeError(f"{source_id}: {exc}") from exc
         result.setdefault("source", source_id)
         result.setdefault("source_label", SOURCE_LABELS.get(source_id, source_id))
         result.setdefault("matched_title", matched_title)
@@ -635,7 +748,7 @@ class AnimeExtractor:
         )
         errors = []
         fallback_title = (
-            self._fallback_title(identifier) if source else str(identifier)
+            self._fallback_title(identifier, source) if source else str(identifier)
         )
 
         if source and ordered and ordered[0].site_name == source:
@@ -710,6 +823,10 @@ class AnimeExtractor:
             lang=lang, dub=dub, preferred_source=source
         )
         errors = []
+        speed = _SpeedSelection(
+            self.stream_probe,
+            enabled=os.environ.get("ANIMUX_SPEED_CHECK", "1") != "0",
+        )
 
         if source:
             selected = next(
@@ -729,38 +846,47 @@ class AnimeExtractor:
                             quality=quality,
                             preferred_server=preferred_server,
                         )
-                    return selected.get_episode(
+                    result = selected.get_episode(
                         title_or_id, episode, dub=dub
                     )
+                    if speed.accept(selected, result):
+                        return speed.best()
                 except Exception as exc:
                     self._record_error(selected, "Episodio", exc, errors)
 
         fallback_title = title or (
-            self._fallback_title(identifier) if source else identifier
+            self._fallback_title(identifier, source) if source else identifier
         )
 
         for extractor in ordered:
             if source and extractor.site_name == source:
                 continue
             try:
-                matches = extractor.search(fallback_title, dub=dub)
-                if not matches:
-                    raise RuntimeError("sin coincidencias")
+                selected_match = self._best_episode_match(
+                    extractor, fallback_title, episode, dub=dub
+                )
+                if selected_match is None:
+                    raise RuntimeError("sin coincidencia exacta con ese episodio")
+                _, matched = selected_match
                 if stream_profile == "stable" or quality == "stable":
                     return self._resolve_stable_server(
                         extractor,
-                        matches[0]["id"],
+                        matched["id"],
                         episode,
                         dub=dub,
                         quality=quality,
                         preferred_server=preferred_server,
                     )
-                return extractor.get_episode(
-                    matches[0]["id"], episode, dub=dub
+                result = extractor.get_episode(
+                    matched["id"], episode, dub=dub
                 )
+                if speed.accept(extractor, result):
+                    return speed.best()
             except Exception as exc:
                 self._record_error(extractor, "Episodio", exc, errors)
 
+        if speed.best() is not None:
+            return speed.best()
         raise RuntimeError(
             "Ninguna fuente devolvió el episodio. " + "; ".join(errors)
         )
@@ -774,7 +900,7 @@ class AnimeExtractor:
             lang=lang, dub=dub, preferred_source=source
         )
         fallback_title = title or (
-            self._fallback_title(identifier) if source else identifier
+            self._fallback_title(identifier, source) if source else identifier
         )
         for extractor in ordered:
             if source and extractor.site_name == source:
@@ -922,7 +1048,11 @@ __all__ = [
     "AnimeFenixExtractor",
     "TioAnimeExtractor",
     "MonoschinoExtractor",
+    "AniDBExtractor",
+    "AniZoneExtractor",
     "GogoanimeExtractor",
     "EXTRACTOR_CLASSES",
     "SOURCE_ORDER",
 ]
+
+

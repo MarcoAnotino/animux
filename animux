@@ -83,6 +83,8 @@ cache_provider_for_id() {
         tioanime:*) printf '%s' tioanime ;;
         monoschino:*) printf '%s' monoschino ;;
         gogoanime:*) printf '%s' gogoanime ;;
+        anidb:*) printf '%s' anidb ;;
+        anizone:*) printf '%s' anizone ;;
         *) printf '%s' "$provider" ;;
     esac
 }
@@ -517,35 +519,176 @@ terminal_query_launcher() {
     unset launcher_header
 }
 
+cover_title_variants() {
+    printf '%s\n' "$(clean_display_title "$1")" |
+        perl -CS -ne '
+            chomp;
+            my @items = ($_);
+            my $clean = $_;
+            $clean =~ s/\s*[\(\[]\s*(?:english\s+)?(?:dub|sub|subbed)\s*[\)\]]\s*$//i;
+            $clean =~ s/\s+-\s+(?:english\s+)?(?:dub|sub|subbed)\s*$//i;
+            $clean =~ s/\s+(?:english\s+)?(?:dub|subbed)\s*$//i;
+            push @items, $clean if $clean ne $_;
+            my %seen;
+            for my $item (@items) {
+                $item =~ s/^\s+|\s+$//g;
+                next unless length $item;
+                my $key = lc $item;
+                next if $seen{$key}++;
+                print "$item\n";
+            }
+        '
+}
+
+cover_pick_jikan_url() {
+    _animux_cover_wanted="$1"
+    perl -MJSON::PP -MEncode=decode_utf8 -0777 -e '
+        sub norm {
+            my ($value) = @_;
+            $value = lc($value // q{});
+            $value =~ s/[^\pL\pN]+/ /g;
+            $value =~ s/^\s+|\s+$//g;
+            return $value;
+        }
+        sub score {
+            my ($wanted, $candidate) = @_;
+            my $w = norm($wanted); my $c = norm($candidate);
+            return 0 unless length $w && length $c;
+            return 10000 if $w eq $c;
+            return 8000 if index($c, $w) >= 0 || index($w, $c) >= 0;
+            my %w = map { $_ => 1 } split /\s+/, $w;
+            my %c = map { $_ => 1 } split /\s+/, $c;
+            my $common = 0; $common += $c{$_} ? 1 : 0 for keys %w;
+            return $common * 100 - abs(scalar(keys %w) - scalar(keys %c));
+        }
+        my $wanted = decode_utf8(shift(@ARGV) // q{});
+        local $/;
+        my $raw = <STDIN>;
+        my $doc = eval { decode_json($raw // q{}) } || {};
+        my ($best, $best_score) = (q{}, -1);
+        for my $item (@{$doc->{data} || []}) {
+            my @titles = grep { defined && length } (
+                $item->{title}, $item->{title_english}, $item->{title_japanese},
+                @{$item->{title_synonyms} || []}
+            );
+            my $score = 0;
+            for my $title (@titles) {
+                my $candidate = score($wanted, $title);
+                $score = $candidate if $candidate > $score;
+            }
+            my $url = $item->{images}{jpg}{large_image_url}
+                   // $item->{images}{jpg}{image_url} // q{};
+            if ($url && $score > $best_score) {
+                ($best, $best_score) = ($url, $score);
+            }
+        }
+        print $best if $best_score >= 100;
+    ' "$_animux_cover_wanted"
+}
+
+cover_pick_anilist_url() {
+    _animux_cover_wanted="$1"
+    perl -MJSON::PP -MEncode=decode_utf8 -0777 -e '
+        sub norm {
+            my ($value) = @_;
+            $value = lc($value // q{});
+            $value =~ s/[^\pL\pN]+/ /g;
+            $value =~ s/^\s+|\s+$//g;
+            return $value;
+        }
+        sub score {
+            my ($wanted, $candidate) = @_;
+            my $w = norm($wanted); my $c = norm($candidate);
+            return 0 unless length $w && length $c;
+            return 10000 if $w eq $c;
+            return 8000 if index($c, $w) >= 0 || index($w, $c) >= 0;
+            my %w = map { $_ => 1 } split /\s+/, $w;
+            my %c = map { $_ => 1 } split /\s+/, $c;
+            my $common = 0; $common += $c{$_} ? 1 : 0 for keys %w;
+            return $common * 100 - abs(scalar(keys %w) - scalar(keys %c));
+        }
+        my $wanted = decode_utf8(shift(@ARGV) // q{});
+        local $/;
+        my $raw = <STDIN>;
+        my $doc = eval { decode_json($raw // q{}) } || {};
+        my ($best, $best_score) = (q{}, -1);
+        for my $item (@{$doc->{data}{Page}{media} || []}) {
+            my @titles = grep { defined && length } (
+                $item->{title}{romaji}, $item->{title}{english},
+                $item->{title}{native}, @{$item->{synonyms} || []}
+            );
+            my $score = 0;
+            for my $title (@titles) {
+                my $candidate = score($wanted, $title);
+                $score = $candidate if $candidate > $score;
+            }
+            my $url = $item->{coverImage}{extraLarge}
+                   // $item->{coverImage}{large}
+                   // $item->{coverImage}{medium} // q{};
+            if ($url && $score > $best_score) {
+                ($best, $best_score) = ($url, $score);
+            }
+        }
+        print $best if $best_score >= 100;
+    ' "$_animux_cover_wanted"
+}
+
+cover_download_candidate() {
+    _animux_cover_candidate_url="$1"
+    _animux_cover_target="$2"
+    [ -n "$_animux_cover_candidate_url" ] || return 1
+    _animux_cover_tmp="$_animux_cover_target.tmp.$$"
+    if curl --fail --silent --location --connect-timeout 3 --max-time 10 \
+        -A "animux/$version_number (https://github.com/MarcoAnotino/animux)" \
+        "$_animux_cover_candidate_url" -o "$_animux_cover_tmp" 2>/dev/null; then
+        if command -v ffmpeg >/dev/null 2>&1 &&
+            ! ffmpeg -v error -i "$_animux_cover_tmp" -frames:v 1 \
+                -f null - >/dev/null 2>&1; then
+            rm -f "$_animux_cover_tmp"
+            return 1
+        fi
+        mv "$_animux_cover_tmp" "$_animux_cover_target"
+        return 0
+    fi
+    rm -f "$_animux_cover_tmp"
+    return 1
+}
+
 ui_fetch_cover_file() {
     [ "${ANI_CLI_EPISODE_ART:-1}" != "0" ] || return 1
     command -v curl >/dev/null 2>&1 || return 1
     command -v perl >/dev/null 2>&1 || return 1
 
-    cover_query="$(clean_display_title "$1" | sed 's/[[:space:]]*:[[:space:]].*$//')"
-    cover_key="$(printf "%s" "$cover_query" | cksum | awk '{print $1}')"
+    # Keep legitimate punctuation such as colons. Search-result display suffixes
+    # are normalized separately rather than truncating the actual anime title.
+    cover_query="$(clean_display_title "$1")"
+    cover_key="$(printf '%s' "cover-v2|$cover_query" | cksum | awk '{print $1}')"
     cover_cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/animux/covers"
     cover_file="$cover_cache_dir/$cover_key.jpg"
 
     if [ ! -s "$cover_file" ]; then
         mkdir -p "$cover_cache_dir" 2>/dev/null || return 1
-
         cover_url=""
 
-        # 1) MyAnimeList native search -> Jikan by MAL ID.
-        if [ -n "${animux_mal_extractor:-}" ] && [ -r "$animux_mal_extractor" ] && command -v python3 >/dev/null 2>&1; then
-            if cover_mal_id="$(python3 "$animux_mal_extractor" "$cover_query" 2>/dev/null)"; then
+        while IFS= read -r cover_variant; do
+            [ -n "$cover_variant" ] || continue
+
+            # 1) Existing native MAL lookup -> exact Jikan item.
+            if [ -z "$cover_url" ] &&
+                [ -n "${animux_mal_extractor:-}" ] &&
+                [ -r "$animux_mal_extractor" ] &&
+                command -v python3 >/dev/null 2>&1; then
+                cover_mal_id="$(
+                    python3 "$animux_mal_extractor" "$cover_variant" 2>/dev/null
+                )" || cover_mal_id=""
                 case "$cover_mal_id" in
                     *[!0-9]* | "") cover_mal_id="" ;;
                 esac
-            else
-                cover_mal_id=""
-            fi
-            if [ -n "$cover_mal_id" ]; then
-                if cover_json="$(curl --fail --silent --location \
-                    --connect-timeout 2 --max-time 5 \
-                    -A "animux/$version_number (https://github.com/MarcoAnotino/animux)" \
-                    "https://api.jikan.moe/v4/anime/$cover_mal_id" 2>/dev/null)"; then
+                if [ -n "$cover_mal_id" ]; then
+                    cover_json="$(curl --fail --silent --location \
+                        --connect-timeout 3 --max-time 6 \
+                        -A "animux/$version_number (https://github.com/MarcoAnotino/animux)" \
+                        "https://api.jikan.moe/v4/anime/$cover_mal_id" 2>/dev/null)" || cover_json=""
                     cover_url="$(printf "%s" "$cover_json" | perl -MJSON::PP -0777 -ne '
                         eval {
                             my $response = decode_json($_);
@@ -554,39 +697,58 @@ ui_fetch_cover_file() {
                                // q{};
                         };
                     ' 2>/dev/null)"
+                    if [ -n "$cover_url" ] &&
+                        cover_download_candidate "$cover_url" "$cover_file"; then
+                        printf '%s\n' "$cover_file"
+                        return 0
+                    fi
+                    cover_url=""
                 fi
             fi
-        fi
 
-        # 2) Fallback: Jikan search, still using only Jikan cover data.
-        if [ -z "$cover_url" ]; then
-            if cover_json="$(curl --fail --silent --location \
-                --connect-timeout 2 --max-time 5 \
+            # 2) Jikan title search. Evaluate several candidates instead of
+            # blindly accepting the first result.
+            cover_json="$(curl --fail --silent --location \
+                --connect-timeout 3 --max-time 6 \
                 -A "animux/$version_number (https://github.com/MarcoAnotino/animux)" \
-                --get --data-urlencode "q=$cover_query" --data "limit=1" --data "sfw=true" \
-                "https://api.jikan.moe/v4/anime" 2>/dev/null)"; then
-                cover_url="$(printf "%s" "$cover_json" | perl -MJSON::PP -0777 -ne '
-                    eval {
-                        my $response = decode_json($_);
-                        print $response->{data}[0]{images}{jpg}{large_image_url}
-                           // $response->{data}[0]{images}{jpg}{image_url}
-                           // q{};
-                    };
-                ' 2>/dev/null)"
+                --get --data-urlencode "q=$cover_variant" \
+                --data "limit=5" --data "sfw=true" \
+                "https://api.jikan.moe/v4/anime" 2>/dev/null)" || cover_json=""
+            cover_url="$(
+                printf '%s' "$cover_json" | cover_pick_jikan_url "$cover_variant"
+            )"
+            if [ -n "$cover_url" ] &&
+                cover_download_candidate "$cover_url" "$cover_file"; then
+                printf '%s\n' "$cover_file"
+                return 0
             fi
-        fi
 
-        [ -n "$cover_url" ] || return 1
-
-        cover_tmp="$cover_file.tmp.$$"
-        if curl --fail --silent --location --connect-timeout 2 --max-time 8 \
-            -A "animux/$version_number (https://github.com/MarcoAnotino/animux)" \
-            "$cover_url" -o "$cover_tmp" 2>/dev/null; then
-            mv "$cover_tmp" "$cover_file"
-        else
-            rm -f "$cover_tmp"
-            return 1
-        fi
+            # 3) Independent metadata fallback: AniList. This also handles
+            # romanized/English/native title variants and synonyms.
+            _animux_anilist_payload="$(
+                COVER_TITLE="$cover_variant" perl -MJSON::PP -e '
+                    my $query = q{query ($search: String) { Page(perPage: 5) { media(search: $search, type: ANIME, isAdult: false) { title { romaji english native } synonyms coverImage { extraLarge large medium } } } }};
+                    print encode_json({query => $query, variables => {search => $ENV{COVER_TITLE}}});
+                '
+            )"
+            cover_json="$(curl --fail --silent --location \
+                --connect-timeout 3 --max-time 7 \
+                -A "animux/$version_number (https://github.com/MarcoAnotino/animux)" \
+                -H 'Content-Type: application/json' \
+                --data "$_animux_anilist_payload" \
+                "https://graphql.anilist.co" 2>/dev/null)" || cover_json=""
+            cover_url="$(
+                printf '%s' "$cover_json" | cover_pick_anilist_url "$cover_variant"
+            )"
+            if [ -n "$cover_url" ] &&
+                cover_download_candidate "$cover_url" "$cover_file"; then
+                printf '%s\n' "$cover_file"
+                return 0
+            fi
+        done <<EOF
+$(cover_title_variants "$cover_query")
+EOF
+        return 1
     fi
 
     printf "%s\n" "$cover_file"
@@ -1347,9 +1509,13 @@ resolve_provider() {
         auto | "")
             case "$sub_lang" in
                 es) printf "python-extractor" ;;
-                en) printf "allanime" ;;
+                en) printf "python-extractor" ;;
                 *) return 1 ;;
             esac
+            ;;
+        anidb)
+            # Compatibility alias: AniDB is now a first-class Python source.
+            printf "python-extractor"
             ;;
         allanime | python-extractor)
             printf "%s" "$provider"
@@ -1366,12 +1532,13 @@ resolve_provider() {
 
 provider_label() {
     case "$provider" in
-        allanime) printf "AllAnime → Gogoanime fallback" ;;
+        anidb) printf "AniDB (manual) → AniZone → Gogoanime fallback" ;;
+        allanime) printf "MKissa/AllAnime → Gogoanime fallback" ;;
         python-extractor)
             case "$sub_lang:$mode" in
                 es:dub) printf "MonosChinos → AnimeFLV → AnimeAV1" ;;
                 es:*) printf "JKanime → AnimeFLV → AnimeFenix → TioAnime → AnimeAV1" ;;
-                en:*) printf "Gogoanime" ;;
+                en:*) printf "AniZone → Gogoanime" ;;
             esac
             ;;
         *) printf "%s" "$provider" ;;
@@ -1447,7 +1614,9 @@ mpv_option_supported() {
 
 build_stream_player_options() {
     stream_player_options=""
-    [ "$stream_profile" = "stable" ] || return 0
+    # low-latency keeps the player's own small buffer; default and stable
+    # read minutes ahead so slow CDNs stall once instead of every few seconds.
+    [ "$stream_profile" = "low-latency" ] && return 0
     case "$player_function" in
         mpv* | */mpv | */mpv\ *)
             mpv_option_supported cache &&
@@ -1458,13 +1627,69 @@ build_stream_player_options() {
                 stream_player_options="$stream_player_options --demuxer-readahead-secs=$stream_readahead_secs"
             mpv_option_supported demuxer-max-bytes &&
                 stream_player_options="$stream_player_options --demuxer-max-bytes=$stream_demuxer_max_bytes"
+            mpv_option_supported cache-pause-wait &&
+                stream_player_options="$stream_player_options --cache-pause-wait=5"
             mpv_option_supported network-timeout &&
                 stream_player_options="$stream_player_options --network-timeout=$stream_network_timeout"
+            ;;
+        *IINA.app* | *iina*)
+            # IINA embeds a current mpv and forwards --mpv-* options verbatim.
+            stream_player_options="--mpv-cache=yes --mpv-cache-secs=$stream_cache_secs"
+            stream_player_options="$stream_player_options --mpv-demuxer-readahead-secs=$stream_readahead_secs"
+            stream_player_options="$stream_player_options --mpv-demuxer-max-bytes=$stream_demuxer_max_bytes"
+            stream_player_options="$stream_player_options --mpv-cache-pause-wait=5"
+            stream_player_options="$stream_player_options --mpv-network-timeout=$stream_network_timeout"
             ;;
         *)
             # Other players retain their existing argument contract.
             ;;
     esac
+}
+
+animux_hls_prefetch_eligible() {
+    [ "${ANIMUX_HLS_PREFETCH:-${ANI_CLI_HLS_PREFETCH:-1}}" = "1" ] || return 1
+    case "$player_function" in
+        mpv* | */mpv | */mpv\ * | *IINA.app* | *iina*) ;;
+        *) return 1 ;;
+    esac
+    case "${episode%%\?*}" in
+        *.m3u8) return 0 ;;
+    esac
+    case "${provider_protocol:-}:${selected_protocol:-}" in
+        *m3u8* | *hls* | *HLS*) return 0 ;;
+    esac
+    return 1
+}
+
+# Sets _animux_play_url: the URL handed to the player.  HLS streams go through
+# a local proxy that downloads upcoming segments in parallel (same bytes, same
+# quality); any failure falls back to the upstream URL.
+animux_prepare_play_url() {
+    _animux_play_url="$episode"
+    animux_hls_prefetch_eligible || return 0
+    [ -x "${animux_anime_extractor:-}" ] || return 0
+    _animux_proxy_out="$(mktemp "${TMPDIR:-/tmp}/animux-hls.XXXXXX")" || return 0
+    nohup "$animux_anime_extractor" hls-proxy --referer "${refr_flag#--referrer=}" \
+        "$episode" >"$_animux_proxy_out" 2>/dev/null &
+    _animux_proxy_pid=$!
+    _animux_proxy_wait=0
+    while [ "$_animux_proxy_wait" -lt 100 ]; do
+        _animux_proxy_url=""
+        IFS= read -r _animux_proxy_url <"$_animux_proxy_out" 2>/dev/null
+        case "$_animux_proxy_url" in
+            http://127.0.0.1:*)
+                rm -f "$_animux_proxy_out"
+                _animux_play_url="$_animux_proxy_url"
+                return 0
+                ;;
+        esac
+        kill -0 "$_animux_proxy_pid" 2>/dev/null || break
+        sleep 0.1
+        _animux_proxy_wait=$((_animux_proxy_wait + 1))
+    done
+    kill "$_animux_proxy_pid" 2>/dev/null
+    rm -f "$_animux_proxy_out"
+    return 0
 }
 
 status_msg() {
@@ -1555,6 +1780,16 @@ doctor_info() {
     doctor_check_command curl required
     doctor_check_command perl required
     doctor_check_command openssl required
+    printf '%-18s %s\n' "English API" "AniZone → Gogoanime"
+    if _animux_doctor_browser_curl="$(find_animux_browser_curl 2>/dev/null)" &&
+        [ -n "$_animux_doctor_browser_curl" ]; then
+        printf '%-18s %s\n' "AniDB TLS" "${_animux_doctor_browser_curl##*/}"
+    elif _animux_doctor_cffi="$(find_animux_curl_cffi 2>/dev/null)" &&
+        [ -n "$_animux_doctor_cffi" ]; then
+        printf '%-18s %s\n' "AniDB TLS" "curl-cffi (chrome)"
+    else
+        printf '%-18s %s\n' "AniDB TLS" "curl (Cloudflare fallback may be limited)"
+    fi
     doctor_check_command fzf optional
     doctor_check_command ffmpeg optional
 
@@ -2088,6 +2323,863 @@ EOF
     esac
 }
 
+animux_cloudflare_body() {
+    printf '%s' "$1" | grep -qiE \
+        'Just a moment|NEED_CAPTCHA|cf-chl-|challenge-platform|/cdn-cgi/challenge-platform/'
+}
+
+find_animux_browser_curl() {
+    for _animux_curl_candidate in \
+        curl_firefox135 curl_chrome136 curl_chrome116 curl_ff117 \
+        curl_firefox128 curl_chrome124
+    do
+        if command -v "$_animux_curl_candidate" >/dev/null 2>&1; then
+            command -v "$_animux_curl_candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+find_animux_curl_cffi() {
+    for _animux_cffi_candidate in \
+        /opt/homebrew/bin/curl-cffi \
+        /usr/local/bin/curl-cffi
+    do
+        if [ -x "$_animux_cffi_candidate" ]; then
+            printf '%s\n' "$_animux_cffi_candidate"
+            return 0
+        fi
+    done
+    command -v curl-cffi 2>/dev/null || return 1
+}
+
+# MKissa is the current frontend/origin for the AllAnime English API.
+# The HTML application itself is only a Svelte shell; search, episode metadata,
+# and source discovery are served by api.mkissa.net.  Requests prefer the
+# curl-impersonate wrappers used by ani-cli, then curl-cffi (useful on macOS),
+# and finally plain curl.  A Cloudflare/NEED_CAPTCHA response is never treated
+# as a valid API response.
+find_animux_botan() {
+    for _animux_botan_candidate in botan3 botan botan-cli; do
+        if command -v "$_animux_botan_candidate" >/dev/null 2>&1; then
+            command -v "$_animux_botan_candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+mkissa_crypto_backend() {
+    if python3 -c 'from cryptography.hazmat.primitives.ciphers.aead import AESGCM' >/dev/null 2>&1; then
+        printf '%s\n' python-cryptography
+        return 0
+    fi
+    find_animux_botan
+}
+
+mkissa_transport_name() {
+    if _animux_mkissa_browser="$(find_animux_browser_curl 2>/dev/null)" &&
+        [ -n "$_animux_mkissa_browser" ]; then
+        printf '%s\n' "${_animux_mkissa_browser##*/}"
+        return 0
+    fi
+    if _animux_mkissa_cffi="$(find_animux_curl_cffi 2>/dev/null)" &&
+        [ -n "$_animux_mkissa_cffi" ]; then
+        printf '%s\n' "curl-cffi (${ANIMUX_CURL_CFFI_IMPERSONATE:-chrome})"
+        return 0
+    fi
+    printf '%s\n' curl
+}
+
+mkissa_http_get() {
+    _animux_mkissa_url="$1"
+    _animux_mkissa_timeout="${ANIMUX_MKISSA_TIMEOUT:-15}"
+    _animux_mkissa_body=""
+
+    if _animux_mkissa_browser="$(find_animux_browser_curl 2>/dev/null)" &&
+        [ -n "$_animux_mkissa_browser" ]; then
+        _animux_mkissa_body="$(
+            "$_animux_mkissa_browser" -sL -A "$agent" \
+                --max-time "$_animux_mkissa_timeout" \
+                -e "$allanime_refr/" "$_animux_mkissa_url" 2>/dev/null
+        )" || _animux_mkissa_body=""
+        if [ -n "$_animux_mkissa_body" ] &&
+            ! animux_cloudflare_body "$_animux_mkissa_body"; then
+            printf '%s' "$_animux_mkissa_body"
+            return 0
+        fi
+    fi
+
+    if _animux_mkissa_cffi="$(find_animux_curl_cffi 2>/dev/null)" &&
+        [ -n "$_animux_mkissa_cffi" ]; then
+        _animux_mkissa_body="$(
+            "$_animux_mkissa_cffi" get --body \
+                --timeout "$_animux_mkissa_timeout" \
+                --impersonate "${ANIMUX_CURL_CFFI_IMPERSONATE:-chrome}" \
+                "$_animux_mkissa_url" "Referer:$allanime_refr/" 2>/dev/null
+        )" || _animux_mkissa_body=""
+        if [ -n "$_animux_mkissa_body" ] &&
+            ! animux_cloudflare_body "$_animux_mkissa_body"; then
+            printf '%s' "$_animux_mkissa_body"
+            return 0
+        fi
+    fi
+
+    _animux_mkissa_body="$(
+        curl -sL -A "$agent" --max-time "$_animux_mkissa_timeout" \
+            -e "$allanime_refr/" "$_animux_mkissa_url" 2>/dev/null
+    )" || _animux_mkissa_body=""
+    [ -n "$_animux_mkissa_body" ] || return 1
+    animux_cloudflare_body "$_animux_mkissa_body" && return 22
+    printf '%s' "$_animux_mkissa_body"
+}
+
+mkissa_graphql_post() {
+    _animux_mkissa_variables="$1"
+    _animux_mkissa_query="$2"
+    _animux_mkissa_timeout="${ANIMUX_MKISSA_TIMEOUT:-15}"
+    _animux_mkissa_body=""
+
+    if _animux_mkissa_browser="$(find_animux_browser_curl 2>/dev/null)" &&
+        [ -n "$_animux_mkissa_browser" ]; then
+        _animux_mkissa_payload="$(python3 - "$_animux_mkissa_variables" "$_animux_mkissa_query" <<'PY_MKISSA_JSON'
+import json, sys
+print(json.dumps({"variables": json.loads(sys.argv[1]), "query": sys.argv[2]}, separators=(",", ":")))
+PY_MKISSA_JSON
+        )" || return 1
+        _animux_mkissa_body="$(
+            "$_animux_mkissa_browser" -sL -A "$agent" \
+                --max-time "$_animux_mkissa_timeout" \
+                -e "$allanime_refr/" -H "Origin: $allanime_refr" \
+                -H 'Content-Type: application/json' -X POST \
+                "$allanime_api/api" --data "$_animux_mkissa_payload" 2>/dev/null
+        )" || _animux_mkissa_body=""
+        if [ -n "$_animux_mkissa_body" ] &&
+            ! animux_cloudflare_body "$_animux_mkissa_body"; then
+            printf '%s' "$_animux_mkissa_body"
+            return 0
+        fi
+    fi
+
+    if _animux_mkissa_cffi="$(find_animux_curl_cffi 2>/dev/null)" &&
+        [ -n "$_animux_mkissa_cffi" ]; then
+        _animux_mkissa_body="$(
+            "$_animux_mkissa_cffi" post "$allanime_api/api" --body \
+                --timeout "$_animux_mkissa_timeout" \
+                --impersonate "${ANIMUX_CURL_CFFI_IMPERSONATE:-chrome}" \
+                "Origin:$allanime_refr" "Referer:$allanime_refr/" \
+                "variables:=$_animux_mkissa_variables" \
+                "query=$_animux_mkissa_query" 2>/dev/null
+        )" || _animux_mkissa_body=""
+        if [ -n "$_animux_mkissa_body" ] &&
+            ! animux_cloudflare_body "$_animux_mkissa_body"; then
+            printf '%s' "$_animux_mkissa_body"
+            return 0
+        fi
+    fi
+
+    _animux_mkissa_payload="$(python3 - "$_animux_mkissa_variables" "$_animux_mkissa_query" <<'PY_MKISSA_JSON_FALLBACK'
+import json, sys
+print(json.dumps({"variables": json.loads(sys.argv[1]), "query": sys.argv[2]}, separators=(",", ":")))
+PY_MKISSA_JSON_FALLBACK
+    )" || return 1
+    _animux_mkissa_body="$(
+        curl -sL -A "$agent" --max-time "$_animux_mkissa_timeout" \
+            -e "$allanime_refr/" -H "Origin: $allanime_refr" \
+            -H 'Content-Type: application/json' -X POST \
+            "$allanime_api/api" --data "$_animux_mkissa_payload" 2>/dev/null
+    )" || _animux_mkissa_body=""
+    [ -n "$_animux_mkissa_body" ] || return 1
+    animux_cloudflare_body "$_animux_mkissa_body" && return 22
+    printf '%s' "$_animux_mkissa_body"
+}
+
+mkissa_persisted_get() {
+    _animux_mkissa_variables="$1"
+    _animux_mkissa_extensions="$2"
+    _animux_mkissa_timeout="${ANIMUX_MKISSA_TIMEOUT:-15}"
+    _animux_mkissa_body=""
+
+    if _animux_mkissa_browser="$(find_animux_browser_curl 2>/dev/null)" &&
+        [ -n "$_animux_mkissa_browser" ]; then
+        _animux_mkissa_body="$(
+            "$_animux_mkissa_browser" -sLG -A "$agent" \
+                --max-time "$_animux_mkissa_timeout" \
+                -e "$allanime_refr/" -H "Origin: $allanime_refr" \
+                "$allanime_api/api" \
+                --data-urlencode "variables=$_animux_mkissa_variables" \
+                --data-urlencode "extensions=$_animux_mkissa_extensions" 2>/dev/null
+        )" || _animux_mkissa_body=""
+        if [ -n "$_animux_mkissa_body" ] &&
+            ! animux_cloudflare_body "$_animux_mkissa_body"; then
+            printf '%s' "$_animux_mkissa_body"
+            return 0
+        fi
+    fi
+
+    if _animux_mkissa_cffi="$(find_animux_curl_cffi 2>/dev/null)" &&
+        [ -n "$_animux_mkissa_cffi" ]; then
+        _animux_mkissa_body="$(
+            "$_animux_mkissa_cffi" get "$allanime_api/api" --body \
+                --timeout "$_animux_mkissa_timeout" \
+                --impersonate "${ANIMUX_CURL_CFFI_IMPERSONATE:-chrome}" \
+                "Origin:$allanime_refr" "Referer:$allanime_refr/" \
+                "variables==$_animux_mkissa_variables" \
+                "extensions==$_animux_mkissa_extensions" 2>/dev/null
+        )" || _animux_mkissa_body=""
+        if [ -n "$_animux_mkissa_body" ] &&
+            ! animux_cloudflare_body "$_animux_mkissa_body"; then
+            printf '%s' "$_animux_mkissa_body"
+            return 0
+        fi
+    fi
+
+    _animux_mkissa_body="$(
+        curl -sLG -A "$agent" --max-time "$_animux_mkissa_timeout" \
+            -e "$allanime_refr/" -H "Origin: $allanime_refr" \
+            "$allanime_api/api" \
+            --data-urlencode "variables=$_animux_mkissa_variables" \
+            --data-urlencode "extensions=$_animux_mkissa_extensions" 2>/dev/null
+    )" || _animux_mkissa_body=""
+    [ -n "$_animux_mkissa_body" ] || return 1
+    animux_cloudflare_body "$_animux_mkissa_body" && return 22
+    printf '%s' "$_animux_mkissa_body"
+}
+
+mkissa_fetch_keys() {
+    [ -n "${allanime_key:-}" ] && [ -n "${allanime_epoch:-}" ] && return 0
+    _animux_mkissa_page="$(mkissa_http_get "$allanime_refr/")" || return $?
+    allanime_epoch="$(printf '%s' "$_animux_mkissa_page" | sed -nE 's|.*"epoch":([0-9]+).*|\1|p' | head -n1)"
+    _animux_mkissa_part_b="$(printf '%s' "$_animux_mkissa_page" | sed -nE 's|.*"partB":"([^"]*)".*|\1|p' | head -n1)"
+    _animux_mkissa_app_url="$(printf '%s' "$_animux_mkissa_page" | grep -oE "${allanime_cdn}/entry/app\\.[A-Za-z0-9_.-]+\\.js" | head -n1)"
+    [ -n "$allanime_epoch" ] && [ -n "$_animux_mkissa_part_b" ] &&
+        [ -n "$_animux_mkissa_app_url" ] || return 1
+
+    _animux_mkissa_app="$(mkissa_http_get "$_animux_mkissa_app_url")" || return $?
+    _animux_mkissa_mask=""
+    printf '%s' "$_animux_mkissa_app" | grep -oE '"[.][.]/chunks/[A-Za-z0-9_.-]+\\.js"' |
+        tr -d '"' | head -n5 |
+        while IFS= read -r _animux_mkissa_chunk; do
+            [ -n "$_animux_mkissa_chunk" ] || continue
+            printf '%s\n' "${allanime_cdn}/${_animux_mkissa_chunk#../}"
+        done >"${TMPDIR:-/tmp}/animux-mkissa-chunks.$$"
+    while IFS= read -r _animux_mkissa_chunk_url; do
+        _animux_mkissa_chunk_body="$(mkissa_http_get "$_animux_mkissa_chunk_url")" || continue
+        _animux_mkissa_mask="$(printf '%s' "$_animux_mkissa_chunk_body" | grep -oE '[0-9a-f]{64}' | head -n1)"
+        [ -n "$_animux_mkissa_mask" ] && break
+    done <"${TMPDIR:-/tmp}/animux-mkissa-chunks.$$"
+    rm -f "${TMPDIR:-/tmp}/animux-mkissa-chunks.$$"
+    [ -n "$_animux_mkissa_mask" ] || return 1
+
+    allanime_key="$(python3 - "$_animux_mkissa_mask" "$_animux_mkissa_part_b" <<'PY_MKISSA_KEY'
+import base64, sys
+try:
+    mask = bytes.fromhex(sys.argv[1])
+    part = base64.b64decode(sys.argv[2])
+except Exception:
+    raise SystemExit(1)
+if len(mask) != 32 or len(part) != 32:
+    raise SystemExit(1)
+print(bytes(a ^ b for a, b in zip(mask, part)).hex())
+PY_MKISSA_KEY
+    )" || return 1
+    [ "${#allanime_key}" -eq 64 ]
+}
+
+mkissa_get_aa_req() {
+    _animux_mkissa_backend="$(mkissa_crypto_backend 2>/dev/null)" || return 127
+    _animux_mkissa_ts="$(($(date +%s) / 300 * 300 * 1000))"
+    if [ "$_animux_mkissa_backend" = "python-cryptography" ]; then
+        python3 - "$allanime_key" "$allanime_epoch" "$allanime_query_hash" "$_animux_mkissa_ts" <<'PY_MKISSA_AAREQ'
+import base64, hashlib, json, sys
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+key = bytes.fromhex(sys.argv[1])
+epoch = int(sys.argv[2]); qh = sys.argv[3]; ts = int(sys.argv[4])
+iv = hashlib.sha256(f"{epoch}:{qh}:{ts}".encode()).digest()[:12]
+payload = json.dumps({"v":1,"ts":ts,"epoch":epoch,"qh":qh}, separators=(",", ":")).encode()
+blob = b"\x01" + iv + AESGCM(key).encrypt(iv, payload, None)
+print(base64.b64encode(blob).decode(), end="")
+PY_MKISSA_AAREQ
+        return $?
+    fi
+
+    _animux_mkissa_payload_iv="$allanime_epoch:$allanime_query_hash:$_animux_mkissa_ts"
+    _animux_mkissa_payload="{\"v\":1,\"ts\":$_animux_mkissa_ts,\"epoch\":$allanime_epoch,\"qh\":\"$allanime_query_hash\"}"
+    _animux_mkissa_tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/animux-mkissa-crypto.XXXXXX")" || return 1
+    printf '%s' "$_animux_mkissa_payload_iv" | "$_animux_mkissa_backend" hash --no-fsname |
+        "$_animux_mkissa_backend" hex_dec - | dd bs=1 count=12 of="$_animux_mkissa_tmpdir/iv.bin" 2>/dev/null
+    _animux_mkissa_iv_hex="$(od -An -t x1 "$_animux_mkissa_tmpdir/iv.bin" | tr -d ' \n')"
+    _animux_mkissa_botan_version="$("$_animux_mkissa_backend" --version | cut -c1)"
+    if [ "$_animux_mkissa_botan_version" = 3 ]; then
+        printf '%s' "$_animux_mkissa_payload" | "$_animux_mkissa_backend" cipher \
+            --cipher=AES-256/GCM --key="$allanime_key" --nonce="$_animux_mkissa_iv_hex" - \
+            >"$_animux_mkissa_tmpdir/gcm.bin" || { rm -rf "$_animux_mkissa_tmpdir"; return 1; }
+    else
+        printf '%s' "$_animux_mkissa_payload" | "$_animux_mkissa_backend" encryption \
+            --mode=aes-256-gcm --key="$allanime_key" --iv="$_animux_mkissa_iv_hex" \
+            >"$_animux_mkissa_tmpdir/gcm.bin" || { rm -rf "$_animux_mkissa_tmpdir"; return 1; }
+    fi
+    { printf '\001'; cat "$_animux_mkissa_tmpdir/iv.bin" "$_animux_mkissa_tmpdir/gcm.bin"; } |
+        python3 -c 'import base64,sys; sys.stdout.write(base64.b64encode(sys.stdin.buffer.read()).decode())'
+    _animux_mkissa_rc=$?
+    rm -rf "$_animux_mkissa_tmpdir"
+    return "$_animux_mkissa_rc"
+}
+
+mkissa_process_tobeparsed() {
+    if ! printf '%s' "$1" | grep -q '"tobeparsed"'; then
+        printf '%s' "$1"
+        return 0
+    fi
+    _animux_mkissa_backend="$(mkissa_crypto_backend 2>/dev/null)" || return 127
+    _animux_mkissa_blob="$(printf '%s' "$1" | sed -nE 's|.*"tobeparsed":"([^"]*)".*|\1|p')"
+    [ -n "$_animux_mkissa_blob" ] || return 1
+
+    if [ "$_animux_mkissa_backend" = "python-cryptography" ]; then
+        python3 - "$allanime_key" "$_animux_mkissa_blob" <<'PY_MKISSA_DECRYPT'
+import base64, sys
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+try:
+    key = bytes.fromhex(sys.argv[1]); blob = base64.b64decode(sys.argv[2])
+    if len(blob) < 30 or blob[0] != 1: raise ValueError
+    sys.stdout.buffer.write(AESGCM(key).decrypt(blob[1:13], blob[13:], None))
+except Exception:
+    raise SystemExit(1)
+PY_MKISSA_DECRYPT
+        return $?
+    fi
+
+    _animux_mkissa_tmp="$(mktemp "${TMPDIR:-/tmp}/animux-mkissa-payload.XXXXXX")" || return 1
+    python3 - "$_animux_mkissa_blob" "$_animux_mkissa_tmp" <<'PY_MKISSA_B64'
+import base64, sys
+open(sys.argv[2], 'wb').write(base64.b64decode(sys.argv[1]))
+PY_MKISSA_B64
+    _animux_mkissa_iv="$(dd if="$_animux_mkissa_tmp" bs=1 skip=1 count=12 2>/dev/null | od -A n -t x1 | tr -d ' \n')"
+    _animux_mkissa_len="$(($(wc -c <"$_animux_mkissa_tmp") - 13))"
+    _animux_mkissa_botan_version="$("$_animux_mkissa_backend" --version | cut -c1)"
+    if [ "$_animux_mkissa_botan_version" = 3 ]; then
+        dd if="$_animux_mkissa_tmp" bs=1 skip=13 count="$_animux_mkissa_len" 2>/dev/null |
+            "$_animux_mkissa_backend" cipher --decrypt --cipher='AES-256/GCM' \
+                --key="$allanime_key" --nonce="$_animux_mkissa_iv" - 2>/dev/null
+    else
+        dd if="$_animux_mkissa_tmp" bs=1 skip=13 count="$_animux_mkissa_len" 2>/dev/null |
+            "$_animux_mkissa_backend" encryption --decrypt --mode='aes-256-gcm' \
+                --key="$allanime_key" --iv="$_animux_mkissa_iv" 2>/dev/null
+    fi
+    _animux_mkissa_rc=$?
+    rm -f "$_animux_mkissa_tmp"
+    return "$_animux_mkissa_rc"
+}
+
+mkissa_search() {
+    _animux_mkissa_query="$(printf '%s' "$1" | sed 's/+/ /g')"
+    _animux_mkissa_vars="$(python3 - "$_animux_mkissa_query" "$mode" <<'PY_MKISSA_VARS'
+import json, sys
+print(json.dumps({"search":{"allowAdult":False,"allowUnknown":False,"query":sys.argv[1]},"limit":40,"page":1,"translationType":sys.argv[2],"countryOrigin":"ALL"}, separators=(",", ":")))
+PY_MKISSA_VARS
+    )" || return 1
+    _animux_mkissa_gql='query( $search: SearchInput $limit: Int $page: Int $translationType: VaildTranslationTypeEnumType $countryOrigin: VaildCountryOriginEnumType ) { shows( search: $search limit: $limit page: $page translationType: $translationType countryOrigin: $countryOrigin ) { edges { _id name availableEpisodes airedStart __typename } }}'
+    _animux_mkissa_json="$(mkissa_graphql_post "$_animux_mkissa_vars" "$_animux_mkissa_gql")" || return $?
+    _animux_mkissa_tmp="$(mktemp "${TMPDIR:-/tmp}/animux-mkissa-search.XXXXXX")" || return 1
+    printf '%s' "$_animux_mkissa_json" >"$_animux_mkissa_tmp"
+    python3 - "$mode" "$_animux_mkissa_tmp" <<'PY_MKISSA_SEARCH'
+import json, sys
+mode=sys.argv[1]
+try:
+    with open(sys.argv[2], 'r', encoding='utf-8') as handle:
+        data=json.load(handle)
+except Exception:
+    raise SystemExit(1)
+edges=((data.get('data') or {}).get('shows') or {}).get('edges') or []
+for edge in edges:
+    item=edge.get('node', edge) if isinstance(edge, dict) else {}
+    ident=item.get('_id'); title=item.get('name'); eps=item.get('availableEpisodes') or {}
+    count=eps.get(mode, 0) if isinstance(eps, dict) else 0
+    try: count=int(float(count))
+    except Exception: count=0
+    if ident and title and count>0:
+        title=str(title).replace('\t',' ').replace('\n',' ').strip()
+        print(f"{ident}\t{title} ({count} episodes)")
+PY_MKISSA_SEARCH
+    _animux_mkissa_rc=$?
+    rm -f "$_animux_mkissa_tmp"
+    return "$_animux_mkissa_rc"
+}
+mkissa_episodes() {
+    _animux_mkissa_id="$1"
+    _animux_mkissa_vars="$(python3 - "$_animux_mkissa_id" <<'PY_MKISSA_EP_VARS'
+import json, sys
+print(json.dumps({"showId":sys.argv[1]}, separators=(",", ":")))
+PY_MKISSA_EP_VARS
+    )" || return 1
+    _animux_mkissa_gql='query ($showId: String!) { show( _id: $showId ) { _id availableEpisodesDetail }}'
+    _animux_mkissa_json="$(mkissa_graphql_post "$_animux_mkissa_vars" "$_animux_mkissa_gql")" || return $?
+    _animux_mkissa_tmp="$(mktemp "${TMPDIR:-/tmp}/animux-mkissa-episodes.XXXXXX")" || return 1
+    printf '%s' "$_animux_mkissa_json" >"$_animux_mkissa_tmp"
+    python3 - "$mode" "$_animux_mkissa_tmp" <<'PY_MKISSA_EPISODES'
+import json, sys
+mode=sys.argv[1]
+try:
+    with open(sys.argv[2], 'r', encoding='utf-8') as handle:
+        data=json.load(handle)
+except Exception:
+    raise SystemExit(1)
+detail=((data.get('data') or {}).get('show') or {}).get('availableEpisodesDetail') or {}
+values=detail.get(mode, []) if isinstance(detail, dict) else []
+def key(v):
+    try: return (0,float(v))
+    except Exception: return (1,str(v))
+for value in sorted(values, key=key):
+    print(value)
+PY_MKISSA_EPISODES
+    _animux_mkissa_rc=$?
+    rm -f "$_animux_mkissa_tmp"
+    return "$_animux_mkissa_rc"
+}
+mkissa_resolve_episode() {
+    allanime_key=""
+    allanime_epoch=""
+    if ! mkissa_fetch_keys; then
+        stream_error="MKissa no pudo obtener la clave dinámica de AllAnime."
+        return 1
+    fi
+    _animux_mkissa_aa_req="$(mkissa_get_aa_req)"
+    _animux_mkissa_aa_status=$?
+    if [ "$_animux_mkissa_aa_status" -eq 127 ]; then
+        stream_error="MKissa requiere cryptography de Python o Botan (macOS: brew install botan)."
+        return 1
+    fi
+    [ "$_animux_mkissa_aa_status" -eq 0 ] && [ -n "$_animux_mkissa_aa_req" ] || {
+        stream_error="MKissa no pudo firmar aaReq."
+        return 1
+    }
+
+    _animux_mkissa_vars="{\"showId\":\"$id\",\"translationType\":\"$mode\",\"episodeString\":\"$ep_no\"}"
+    _animux_mkissa_ext="{\"persistedQuery\":{\"version\":1,\"sha256Hash\":\"$allanime_query_hash\"},\"aaReq\":\"$_animux_mkissa_aa_req\"}"
+    _animux_mkissa_api="$(mkissa_persisted_get "$_animux_mkissa_vars" "$_animux_mkissa_ext")"
+    _animux_mkissa_api_rc=$?
+    if [ "$_animux_mkissa_api_rc" -eq 22 ] || animux_cloudflare_body "$_animux_mkissa_api"; then
+        stream_error="MKissa fue bloqueado por Cloudflare/NEED_CAPTCHA. Instala curl-impersonate o conserva curl-cffi como fallback."
+        return 1
+    fi
+    [ "$_animux_mkissa_api_rc" -eq 0 ] && [ -n "$_animux_mkissa_api" ] || return 1
+
+    _animux_mkissa_plain="$(mkissa_process_tobeparsed "$_animux_mkissa_api")" || {
+        stream_error="MKissa devolvió una respuesta cifrada que no pudo descifrarse."
+        return 1
+    }
+    resp="$(printf '%s' "$_animux_mkissa_plain" | tr '{}' '\n' | sed 's|\\u002F|/|g;s|\\||g' | sed -nE 's|.*sourceUrl":"([^"]*)".*sourceName":"([^"]*)".*|\2 :\1|p')"
+    [ -n "$resp" ] || return 1
+
+    cache_dir="$(mktemp -d)" || return 1
+    for provider_index in 1 2 3 4; do
+        generate_link "$provider_index" >"$cache_dir/$provider_index" &
+    done
+    wait
+    links="$(cat "$cache_dir"/* 2>/dev/null | sort -g -r -s)"
+    rm -rf "$cache_dir"
+    [ -n "$links" ] || return 1
+    provider_extractor="mkissa"
+    current_source_label="MKissa/AllAnime"
+    current_matched_title="$(clean_display_title "$title")"
+    quality_options=""
+    episode=""
+    select_quality "$quality" || return 1
+    [ -n "$episode" ]
+}
+
+# AniDB remains an optional/manual English provider. Its transport stays
+# isolated from MKissa/AllAnime and from the Spanish extractor paths.
+anidb_http() {
+    _animux_anidb_url="$1"
+    _animux_anidb_timeout="${ANIMUX_ANIDB_TIMEOUT:-15}"
+    _animux_anidb_body=""
+
+    if _animux_cffi_exe="$(find_animux_curl_cffi 2>/dev/null)" &&
+        [ -n "$_animux_cffi_exe" ]; then
+        _animux_anidb_body="$(
+            "$_animux_cffi_exe" get --body \
+                --timeout "$_animux_anidb_timeout" \
+                --impersonate "${ANIMUX_CURL_CFFI_IMPERSONATE:-chrome}" \
+                "$_animux_anidb_url" 2>/dev/null
+        )" || _animux_anidb_body=""
+        if [ -n "$_animux_anidb_body" ] &&
+            ! animux_cloudflare_body "$_animux_anidb_body"; then
+            printf '%s' "$_animux_anidb_body"
+            return 0
+        fi
+    fi
+
+    if _animux_browser_curl="$(find_animux_browser_curl 2>/dev/null)" &&
+        [ -n "$_animux_browser_curl" ]; then
+        _animux_anidb_body="$(
+            "$_animux_browser_curl" -sL -A "$agent" \
+                --max-time "$_animux_anidb_timeout" \
+                "$_animux_anidb_url" 2>/dev/null
+        )" || _animux_anidb_body=""
+        if [ -n "$_animux_anidb_body" ] &&
+            ! animux_cloudflare_body "$_animux_anidb_body"; then
+            printf '%s' "$_animux_anidb_body"
+            return 0
+        fi
+    fi
+
+    _animux_anidb_body="$(
+        curl -sL -A "$agent" --max-time "$_animux_anidb_timeout" \
+            "$_animux_anidb_url" 2>/dev/null
+    )" || _animux_anidb_body=""
+    [ -n "$_animux_anidb_body" ] || return 1
+    animux_cloudflare_body "$_animux_anidb_body" && return 22
+    printf '%s' "$_animux_anidb_body"
+}
+
+anidb_parse_search_payload() {
+    _animux_anidb_parse_query="$1"
+    _animux_anidb_parse_tmp="$(mktemp "${TMPDIR:-/tmp}/animux-anidb-search.XXXXXX")" || return 1
+    cat >"$_animux_anidb_parse_tmp" || { rm -f "$_animux_anidb_parse_tmp"; return 1; }
+    python3 - "$_animux_anidb_parse_query" "$_animux_anidb_parse_tmp" <<'PY_ANIDB_SEARCH'
+import html
+import json
+import re
+import sys
+from html.parser import HTMLParser
+
+query = sys.argv[1]
+with open(sys.argv[2], "r", encoding="utf-8", errors="ignore") as handle:
+    payload = handle.read()
+
+
+def clean(value):
+    return re.sub(r"\s+", " ", html.unescape(str(value or ""))).strip()
+
+
+def norm(value):
+    value = clean(value).casefold()
+    value = re.sub(r"[^a-z0-9]+", " ", value)
+    return " ".join(value.split())
+
+q = norm(query)
+q_tokens = set(q.split())
+rows = {}
+
+
+def add(href, title):
+    href = clean(href)
+    title = clean(title)
+    m = re.search(r"(?:^|/)anime/([a-z0-9-]+-[0-9]+)(?:[/?#]|$)", href, re.I)
+    if not m:
+        # Suggestions payloads may expose only a slug-like value.
+        m = re.fullmatch(r"([a-z0-9-]+-[0-9]+)", href, re.I)
+    if not m or not title:
+        return
+    slug = m.group(1).lower()
+    title_norm = norm(title)
+    title_tokens = set(title_norm.split())
+    slug_norm = norm(re.sub(r"-[0-9]+$", "", slug).replace("-", " "))
+    slug_tokens = set(slug_norm.split())
+    overlap = len(q_tokens & (title_tokens | slug_tokens))
+    if q_tokens and overlap == 0:
+        return
+    score = overlap * 20
+    if q and q in {title_norm, slug_norm}:
+        score += 1000
+    elif q and (title_norm.startswith(q) or slug_norm.startswith(q)):
+        score += 100
+    key = slug
+    previous = rows.get(key)
+    if previous is None or score > previous[0]:
+        rows[key] = (score, title)
+
+
+class Parser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.anchor = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "a" and self.anchor is None:
+            href = attrs.get("href", "")
+            if re.search(r"/anime/[a-z0-9-]+-[0-9]+", href, re.I):
+                self.anchor = {
+                    "href": href,
+                    "parts": [],
+                    "hint": attrs.get("title", "") or attrs.get("aria-label", ""),
+                    "image_alt": "",
+                }
+                return
+        if self.anchor is not None and tag == "img":
+            hint = attrs.get("alt", "") or attrs.get("title", "")
+            if hint and not self.anchor["image_alt"]:
+                self.anchor["image_alt"] = hint
+
+    def handle_endtag(self, tag):
+        # <img> is a void element, so depth-counting waits for a closing tag
+        # that never exists.  AniDB search rows are anchors: close on </a>.
+        if self.anchor is None or tag != "a":
+            return
+        title = (
+            self.anchor["hint"]
+            or self.anchor["image_alt"]
+            or (self.anchor["parts"][0] if self.anchor["parts"] else "")
+        )
+        add(self.anchor["href"], title)
+        self.anchor = None
+
+    def handle_data(self, data):
+        if self.anchor is not None and clean(data):
+            self.anchor["parts"].append(clean(data))
+
+
+# HTML browse response.
+try:
+    Parser().feed(payload)
+except Exception:
+    pass
+
+# JSON suggestions response. Walk it without depending on one exact schema.
+try:
+    obj = json.loads(payload)
+except Exception:
+    obj = None
+
+
+def walk(value):
+    if isinstance(value, dict):
+        title = next((value.get(k) for k in ("title", "name", "label", "text") if value.get(k)), None)
+        href = next((value.get(k) for k in ("url", "href", "path", "link", "slug") if value.get(k)), None)
+        if title and href:
+            add(href, title)
+        slug = value.get("slug")
+        ident = value.get("id")
+        if title and slug and str(ident).isdigit():
+            slug = str(slug).strip("/")
+            if not re.search(r"-[0-9]+$", slug):
+                slug = f"{slug}-{ident}"
+            add(slug, title)
+        for child in value.values():
+            walk(child)
+    elif isinstance(value, list):
+        for child in value:
+            walk(child)
+
+if obj is not None:
+    walk(obj)
+
+for slug, (score, title) in sorted(rows.items(), key=lambda item: (-item[1][0], item[1][1].casefold()))[:20]:
+    print(f"anidb:{slug}\t{title}")
+PY_ANIDB_SEARCH
+    _animux_anidb_parse_rc=$?
+    rm -f "$_animux_anidb_parse_tmp"
+    return "$_animux_anidb_parse_rc"
+}
+
+anidb_search() {
+    _animux_anidb_query_raw="$(printf '%s' "$1" | sed 's/+/ /g')"
+    _animux_anidb_query_encoded="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote_plus(sys.argv[1]))' "$_animux_anidb_query_raw" 2>/dev/null)"
+    [ -n "$_animux_anidb_query_encoded" ] || return 1
+
+    # Match AniDB's own search box: the lightweight suggestions endpoint is
+    # the first request the current site makes while typing.
+    _animux_anidb_suggestions="$(
+        anidb_http "https://anidb.app/search/suggestions?q=$_animux_anidb_query_encoded"
+    )" || _animux_anidb_suggestions=""
+    if [ -n "$_animux_anidb_suggestions" ]; then
+        _animux_anidb_results="$(
+            printf '%s' "$_animux_anidb_suggestions" |
+                anidb_parse_search_payload "$_animux_anidb_query_raw"
+        )"
+        if [ -n "$_animux_anidb_results" ]; then
+            printf '%s\n' "$_animux_anidb_results"
+            return 0
+        fi
+    fi
+
+    _animux_anidb_page="$(
+        anidb_http "https://anidb.app/browse?q=$_animux_anidb_query_encoded"
+    )" || _animux_anidb_page=""
+    [ -n "$_animux_anidb_page" ] || return 1
+    printf '%s' "$_animux_anidb_page" |
+        anidb_parse_search_payload "$_animux_anidb_query_raw"
+}
+
+
+anidb_episode_maps() {
+    _animux_anidb_slug="${1#anidb:}"
+    _animux_anidb_numeric_id="${_animux_anidb_slug##*-}"
+    case "$_animux_anidb_numeric_id" in
+        '' | *[!0-9]*) return 1 ;;
+    esac
+    _animux_anidb_page="$(
+        anidb_http \
+            "https://anidb.app/api/frontend/anime/$_animux_anidb_numeric_id/episodes"
+    )" || return $?
+    printf '%s' "$_animux_anidb_page" |
+        sed 's|},{|}\
+{|g' |
+        sed -nE 's|.*"id":([0-9]+).*"number":([0-9.]+).*|\1\t\2|p'
+}
+
+anidb_urljoin() {
+    python3 -c 'import sys, urllib.parse; print(urllib.parse.urljoin(sys.argv[1], sys.argv[2]))' "$1" "$2" 2>/dev/null
+}
+
+anidb_stream_links() {
+    _animux_anidb_episode_id="$1"
+    _animux_anidb_aliases="sub jpn ja jp japanese"
+    [ "$mode" = "dub" ] && _animux_anidb_aliases="dub eng en english"
+
+    _animux_anidb_languages="$(
+        anidb_http \
+            "https://anidb.app/api/frontend/episode/$_animux_anidb_episode_id/languages"
+    )" || return $?
+    _animux_anidb_lang_tmp="$(mktemp "${TMPDIR:-/tmp}/animux-anidb-lang.XXXXXX")" || return 1
+    printf '%s' "$_animux_anidb_languages" >"$_animux_anidb_lang_tmp"
+    _animux_anidb_embed="$(
+        python3 - "$_animux_anidb_aliases" "$_animux_anidb_lang_tmp" <<'PY_ANIDB_LANG'
+import json, sys
+aliases = [item.casefold() for item in sys.argv[1].split()]
+try:
+    with open(sys.argv[2], "r", encoding="utf-8") as handle:
+        data = json.load(handle)
+except Exception:
+    raise SystemExit(0)
+
+def normalized_code(value):
+    if not isinstance(value, dict):
+        return ""
+    return str(
+        value.get("code")
+        or value.get("language")
+        or value.get("lang")
+        or ""
+    ).strip().casefold()
+
+def find(value):
+    if isinstance(value, dict):
+        code = normalized_code(value)
+        embed = value.get("embed_url") or value.get("embedUrl")
+        if code in aliases and isinstance(embed, str) and embed:
+            return embed
+        for alias in aliases:
+            if alias in value:
+                found = find(value[alias])
+                if found:
+                    return found
+        for child in value.values():
+            found = find(child)
+            if found:
+                return found
+    elif isinstance(value, list):
+        # Respect alias priority instead of whichever language happens to be
+        # first in the JSON response.
+        for alias in aliases:
+            for child in value:
+                if normalized_code(child) == alias:
+                    embed = child.get("embed_url") or child.get("embedUrl")
+                    if isinstance(embed, str) and embed:
+                        return embed
+        for child in value:
+            found = find(child)
+            if found:
+                return found
+    return ""
+
+result = find(data)
+if result:
+    print(result.replace("\\/", "/"))
+PY_ANIDB_LANG
+    )"
+    rm -f "$_animux_anidb_lang_tmp"
+    [ -n "$_animux_anidb_embed" ] || return 1
+
+    _animux_anidb_embed_page="$(anidb_http "$_animux_anidb_embed")" || return $?
+    _animux_anidb_master="$(
+        printf '%s' "$_animux_anidb_embed_page" |
+            sed -nE "s|.*file:[[:space:]]*'([^']+)'.*|\1|p" |
+            head -n 1
+    )"
+    if [ -z "$_animux_anidb_master" ]; then
+        _animux_anidb_master="$(
+            printf '%s' "$_animux_anidb_embed_page" |
+                sed -nE 's|.*file:[[:space:]]*"([^"]+)".*|\1|p' |
+                head -n 1
+        )"
+    fi
+    if [ -z "$_animux_anidb_master" ]; then
+        _animux_anidb_master="$(
+            printf '%s' "$_animux_anidb_embed_page" |
+                grep -Eo 'https?://[^"'"'"'[:space:]<>]+\.m3u8[^"'"'"'[:space:]<>]*' |
+                head -n 1
+        )"
+    fi
+    [ -n "$_animux_anidb_master" ] || return 1
+    case "$_animux_anidb_master" in
+        http://* | https://*) ;;
+        *)
+            _animux_anidb_master="$(
+                anidb_urljoin "$_animux_anidb_embed" "$_animux_anidb_master"
+            )"
+            ;;
+    esac
+    [ -n "$_animux_anidb_master" ] || return 1
+
+    _animux_anidb_playlist="$(anidb_http "$_animux_anidb_master")" || return $?
+    [ -n "$_animux_anidb_playlist" ] || return 1
+    _animux_anidb_master_base="${_animux_anidb_master%/*}/"
+
+    # Convert HLS variants to Animux's existing "quality >url" protocol.
+    # Some embeds already expose a media playlist rather than a master; that
+    # URL is itself playable and must not be discarded.
+    if printf '%s\n' "$_animux_anidb_playlist" | grep -q '^#EXT-X-STREAM-INF'; then
+        printf '%s\n' "$_animux_anidb_playlist" |
+            sed 's|^#EXT-X-STREAM.*x||g; s|,.*|p|g; /^#/d; $!N; s|\n| >|;/EXT-X-I-FRAME/d' |
+            while IFS='>' read -r _animux_quality _animux_variant; do
+                _animux_quality="$(printf '%s' "$_animux_quality" | sed 's/[[:space:]]*$//')"
+                _animux_variant="$(printf '%s' "$_animux_variant" | sed 's/^[[:space:]]*//')"
+                [ -n "$_animux_variant" ] || continue
+                case "$_animux_variant" in
+                    http://* | https://*) ;;
+                    *) _animux_variant="$(anidb_urljoin "$_animux_anidb_master_base" "$_animux_variant")" ;;
+                esac
+                [ -n "$_animux_variant" ] || continue
+                printf '%s >%s\n' "$_animux_quality" "$_animux_variant"
+            done
+    else
+        printf '%s >%s\n' best "$_animux_anidb_master"
+    fi
+    printf '%s\n' "m3u8_refr >$_animux_anidb_embed"
+}
+
+anidb_resolve_stream() {
+    _animux_anidb_maps="$(anidb_episode_maps "$id")" || return $?
+    _animux_anidb_episode_id="$(
+        printf '%s\n' "$_animux_anidb_maps" |
+            awk -F '\t' -v wanted="$ep_no" '$2 == wanted { print $1; exit }'
+    )"
+    [ -n "$_animux_anidb_episode_id" ] || return 1
+
+    links="$(anidb_stream_links "$_animux_anidb_episode_id" | sort -g -r -s)" || return $?
+    [ -n "$links" ] || return 1
+    provider_ext="m3u8"
+    provider_protocol="m3u8_native"
+    provider_extractor="anidb"
+    provider_referrer="$(
+        printf '%s\n' "$links" | sed -n 's/^m3u8_refr >//p' | head -n1
+    )"
+    current_source_label="AniDB"
+    current_matched_title="$(clean_display_title "$title")"
+    selected_format_id=""
+    quality_options=""
+    episode=""
+    build_quality_options
+    select_quality "$quality" || return 1
+    [ -n "$episode" ] || return 1
+    [ -n "$provider_referrer" ] && refr_flag="--referrer=$provider_referrer"
+    return 0
+}
+
 process_response() {
     if ! printf '%s' "$1" | grep -q '"tobeparsed"'; then
         printf '%s' "$1"
@@ -2146,7 +3238,7 @@ get_filemoon_links() {
 
 is_python_extractor_id() {
     case "$1" in
-        jkanime:* | animeflv:* | animeav1:* | animefenix:* | tioanime:* | monoschino:* | gogoanime:* | *jkanime.net* | *animeflv.* | *animeav1.com* | *animefenix2.tv* | *tioanime.com* | *monoschino2.com* | *gogoanime.by* | *gogoanime.or.at*) return 0 ;;
+        jkanime:* | animeflv:* | animeav1:* | animefenix:* | tioanime:* | monoschino:* | gogoanime:* | anidb:* | anizone:* | *jkanime.net* | *animeflv.* | *animeav1.com* | *animefenix2.tv* | *tioanime.com* | *monoschino2.com* | *gogoanime.by* | *gogoanime.or.at* | *anidb.app/anime/* | *anizone.to/anime/*) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -2158,6 +3250,14 @@ route_provider_for_id() {
             sub_lang="es"
             ;;
         gogoanime:* | *gogoanime.by* | *gogoanime.or.at*)
+            provider="python-extractor"
+            sub_lang="en"
+            ;;
+        anidb:* | *anidb.app/anime/*)
+            provider="python-extractor"
+            sub_lang="en"
+            ;;
+        anizone:* | *anizone.to/anime/*)
             provider="python-extractor"
             sub_lang="en"
             ;;
@@ -2326,6 +3426,9 @@ python_extractor_stream() {
     selected_format_id=""
     provider_ext=""
     provider_extractor=""
+    provider_audio_lang=""
+    provider_subtitle_url=""
+    provider_subtitle_lang=""
     provider_episode_url=""
     provider_series_url=""
     current_candidate_id=""
@@ -2351,6 +3454,10 @@ python_extractor_stream() {
     stream_output="$("$animux_anime_extractor" "$@" \
         "$_animux_python_id" "$ep_no" "$_animux_python_title" 2>&1)"
     stream_status=$?
+    if [ "${ANIMUX_ANIZONE_DEBUG:-0}" = "1" ]; then
+        printf '%s\n' "$stream_output" |
+            grep -E '^\[anizone\]\[debug\]' >&2 || true
+    fi
     if animux_debug_enabled; then
         if [ "${_animux_debug_disclosure_warned:-0}" != "1" ]; then
             status_msg "Warning: debug mode exposes private stream URLs and temporary credentials."
@@ -2375,6 +3482,9 @@ python_extractor_stream() {
     current_stable_quality="$(printf "%s\n" "$stream_output" | sed -n 's/^stable_quality >//p' | head -n1)"
     current_quality_reason="$(printf "%s\n" "$stream_output" | sed -n 's/^quality_reason >//p' | head -n1)"
     provider_referrer="$(printf "%s\n" "$stream_output" | sed -n 's/^referer >//p' | head -n1)"
+    provider_audio_lang="$(printf "%s\n" "$stream_output" | sed -n 's/^audio_lang >//p' | head -n1)"
+    provider_subtitle_url="$(printf "%s\n" "$stream_output" | sed -n 's/^subtitle_url >//p' | head -n1)"
+    provider_subtitle_lang="$(printf "%s\n" "$stream_output" | sed -n 's/^subtitle_lang >//p' | head -n1)"
     links="$(printf "%s\n" "$stream_output" |
         grep -E '^[^>]+ >https?://' | head -n1)"
     [ -n "$links" ] || return 1
@@ -2407,6 +3517,8 @@ python_extractor_stream() {
         printf '%s\n' "[animux][debug] selected_format_id=${selected_format_id:-}" >&2
         printf '%s\n' "[animux][debug] extractor=${provider_extractor:-}" >&2
         printf '%s\n' "[animux][debug] ext=${provider_ext:-}" >&2
+        printf '%s\n' "[animux][debug] audio_lang=${provider_audio_lang:-}" >&2
+        printf '%s\n' "[animux][debug] subtitle=${provider_subtitle_url:+yes}" >&2
         printf '%s\n' "[animux][debug] url final=${episode:-}" >&2
         if animux_should_use_web_player; then
             printf '%s\n' "[animux][debug] decisión final=Web Player" >&2
@@ -2451,7 +3563,7 @@ list_current_episode_servers() {
     _animux_server_source="${current_server_source:-$active_source}"
     if [ "$_animux_server_source" = "auto" ]; then
         case "$id" in
-            jkanime:* | animeflv:* | animefenix:* | tioanime:* | animeav1:* | monoschino:* | gogoanime:*)
+            jkanime:* | animeflv:* | animefenix:* | tioanime:* | animeav1:* | monoschino:* | gogoanime:* | anidb:* | anizone:*)
                 _animux_server_source="${id%%:*}"
                 ;;
             *)
@@ -2462,7 +3574,7 @@ list_current_episode_servers() {
     fi
     case "$_animux_server_source" in
         auto | allanime | '') return 1 ;;
-        gogoanime) _animux_server_lang="en" ;;
+        gogoanime | anidb | anizone) _animux_server_lang="en" ;;
     esac
     if [ "$mode" = "dub" ]; then
         "$animux_anime_extractor" servers --lang "$_animux_server_lang" \
@@ -2482,7 +3594,12 @@ get_episode_url() {
         [ "$active_source" != "allanime" ]; then
         status_msg "Using fallback source $active_source for episode $ep_no..."
         extractor_title="$(clean_display_title "$title")"
-        if ! python_extractor_stream "$id" "$sub_lang" "$extractor_title"; then
+        _animux_python_lookup="$id"
+        case "$id" in
+            "$active_source":*) ;;
+            *) _animux_python_lookup="$extractor_title" ;;
+        esac
+        if ! python_extractor_stream "$_animux_python_lookup" "$sub_lang" "$extractor_title"; then
             stream_error="$(printf '%s' "$stream_output" | tail -n 1)"
             return 1
         fi
@@ -2493,7 +3610,7 @@ get_episode_url() {
     if [ "$active_server" != "auto" ] &&
         [ "$provider" != "python-extractor" ] &&
         ! is_python_extractor_id "$id"; then
-        stream_error="AllAnime embed selection is not exposed. Use change source before selecting a server."
+        stream_error="This provider does not expose manual embed selection. Use change source before selecting a server."
         return 1
     fi
 
@@ -2502,7 +3619,7 @@ get_episode_url() {
             die "Internal anime extractor helper not found. Reinstall animux or set ANIMUX_LIBEXEC_DIR."
         extractor_title="$(clean_display_title "$title")"
         extractor_lang="$sub_lang"
-        case "$id" in gogoanime:*) extractor_lang="en" ;; esac
+        case "$id" in gogoanime:* | anidb:* | anizone:*) extractor_lang="en" ;; esac
         if ! python_extractor_stream "$id" "$extractor_lang" "$extractor_title"; then
             if [ "$active_server" != "auto" ] ||
                 [ "${recoverable_resolution:-0}" = "1" ]; then
@@ -2514,6 +3631,120 @@ get_episode_url() {
         return 0
     fi
 
+    case "$id:$provider" in
+        anidb:* | *:anidb)
+            # AniDB remains the primary English source. The shell resolver uses
+            # the site's current sub/dub language codes and accepts both master
+            # and direct HLS playlists.
+            if anidb_resolve_stream; then
+                return 0
+            fi
+
+            extractor_title="$(clean_display_title "$title")"
+            _animux_saved_source="$active_source"
+            _animux_saved_server="$active_server"
+            active_server="auto"
+
+            # AniZone exposes the default VARYG HLS + subtitle/audio metadata in
+            # the episode HTML. Resolve it through the source layer so title and
+            # episode matching are checked before playback.
+            printf '%s\n' "[animux] AniDB no resolvió el episodio; probando AniZone." >&2
+            active_source="anizone"
+            if python_extractor_stream "$extractor_title" en "$extractor_title"; then
+                active_source="$_animux_saved_source"
+                active_server="$_animux_saved_server"
+                unset _animux_saved_source _animux_saved_server
+                return 0
+            fi
+
+            # Gogoanime stays as the last English fallback. Using the explicit
+            # source resolver prevents a loose search result from opening a
+            # different title/season in the web player.
+            printf '%s\n' "[animux] AniZone no resolvió el episodio; probando Gogoanime." >&2
+            active_source="gogoanime"
+            if python_extractor_stream "$extractor_title" en "$extractor_title"; then
+                active_source="$_animux_saved_source"
+                active_server="$_animux_saved_server"
+                unset _animux_saved_source _animux_saved_server
+                return 0
+            fi
+
+            active_source="$_animux_saved_source"
+            active_server="$_animux_saved_server"
+            unset _animux_saved_source _animux_saved_server
+            stream_error="AniDB, AniZone y Gogoanime no devolvieron un stream reproducible."
+            return 1
+            ;;
+        *:allanime)
+            extractor_title="$(clean_display_title "$title")"
+
+            # 1) Prefer an exact same-mode Gogoanime entry. Search results merged
+            # at catalogue time normally already carry this ID, but re-checking
+            # here keeps old history/cache entries safe after upgrades.
+            _animux_gogo_tmp="$(mktemp "${TMPDIR:-/tmp}/animux-gogo-fallback.XXXXXX")" || return 1
+            if [ "$mode" = "dub" ]; then
+                "$animux_anime_extractor" search --lang en --dub "$extractor_title" >"$_animux_gogo_tmp" 2>/dev/null || _animux_gogo_status=$?
+            else
+                "$animux_anime_extractor" search --lang en "$extractor_title" >"$_animux_gogo_tmp" 2>/dev/null || _animux_gogo_status=$?
+            fi
+            _animux_gogo_status="${_animux_gogo_status:-0}"
+            if [ "$_animux_gogo_status" -eq 0 ]; then
+                _animux_gogo_id="$(select_gogo_fallback_id "$extractor_title" "$_animux_gogo_tmp")"
+            else
+                _animux_gogo_id=""
+            fi
+            rm -f "$_animux_gogo_tmp"
+            unset _animux_gogo_status
+            if [ -n "$_animux_gogo_id" ]; then
+                printf '%s
+' "[animux] Reproduciendo la coincidencia exacta desde Gogoanime." >&2
+                if python_extractor_stream "$_animux_gogo_id" en "$extractor_title"; then
+                    return 0
+                fi
+            fi
+
+            # 2) MKissa's public catalogue is currently healthier than its
+            # encrypted AllAnime playback API. For MKissa-only titles, try the
+            # provider used by ani-cli v5 before depending on rotating aaReq keys.
+            _animux_anidb_tmp="$(mktemp "${TMPDIR:-/tmp}/animux-anidb-fallback.XXXXXX")" || return 1
+            if anidb_search "$extractor_title" >"$_animux_anidb_tmp" 2>/dev/null; then
+                _animux_anidb_id="$(select_anidb_fallback_id "$extractor_title" "$_animux_anidb_tmp")"
+            else
+                _animux_anidb_id=""
+            fi
+            rm -f "$_animux_anidb_tmp"
+            if [ -n "$_animux_anidb_id" ]; then
+                _animux_original_id="$id"
+                id="$_animux_anidb_id"
+                printf '%s
+' "[animux] MKissa catalog match; intentando reproducción con AniDB." >&2
+                if anidb_resolve_stream; then
+                    id="$_animux_original_id"
+                    unset _animux_original_id
+                    return 0
+                fi
+                id="$_animux_original_id"
+                unset _animux_original_id
+            fi
+
+            # 3) Keep native MKissa/AllAnime playback as a final opportunistic
+            # path. Its dynamic crypto currently breaks upstream too, so failure
+            # here must not map to a different anime.
+            if mkissa_resolve_episode; then
+                return 0
+            fi
+
+            if [ -z "$_animux_gogo_id" ] && [ -z "$_animux_anidb_id" ]; then
+                stream_error="No exact playable Gogoanime/AniDB match was found; MKissa playback is currently unavailable."
+            else
+                [ -n "$stream_error" ] || stream_error="The exact English providers did not return a playable stream."
+            fi
+            return 1
+            ;;
+    esac
+
+    # Legacy AllAnime block retained for explicit old-provider compatibility;
+    # automatic English playback returns from the MKissa case above.
     #shellcheck disable=SC2016
     episode_embed_gql='query ($showId: String!, $translationType: VaildTranslationTypeEnumType!, $episodeString: String!) { episode( showId: $showId translationType: $translationType episodeString: $episodeString ) { episodeString sourceUrls }}'
 
@@ -2579,8 +3810,271 @@ get_episode_url() {
     fi
 }
 
+# Merge English catalogue rows from MKissa and Gogoanime without changing the UI.
+# When the same title exists in both providers, prefer the Gogoanime identifier
+# because its Web Player fallback is currently the most reliable playback path.
+merge_english_search_results() {
+    _animux_merge_query="$1"
+    _animux_merge_mkissa_file="$2"
+    _animux_merge_gogo_file="$3"
+    python3 - "$_animux_merge_query" "$mode" "$_animux_merge_mkissa_file" "$_animux_merge_gogo_file" <<'PY_ANIMUX_EN_MERGE'
+import re, sys, unicodedata
+query, mode, mk_file, gogo_file = sys.argv[1:5]
+
+def clean_display(value):
+    value = re.sub(r'\s*\(\s*\d+(?:\.\d+)?\s+episodes?\s*\)\s*$', '', value, flags=re.I)
+    value = re.sub(r'\s*\((?:english\s+)?dub\)\s*$', '', value, flags=re.I)
+    return value.strip()
+
+def norm(value):
+    value = clean_display(value)
+    value = unicodedata.normalize('NFKD', value).encode('ascii','ignore').decode().casefold()
+    value = re.sub(r'[^a-z0-9]+', ' ', value)
+    return ' '.join(value.split())
+
+def parse(path, source):
+    rows=[]
+    try:
+        data=open(path, encoding='utf-8').read().splitlines()
+    except OSError:
+        return rows
+    for line in data:
+        if '\t' not in line:
+            continue
+        ident, label = line.split('\t',1)
+        ident=ident.strip(); label=label.strip()
+        if not ident or not label:
+            continue
+        # Ignore diagnostics accidentally captured with stdout/stderr.
+        if source == 'gogo' and not ident.startswith('gogoanime:'):
+            continue
+        if source == 'mkissa' and ident.startswith('['):
+            continue
+        rows.append((ident,label,source))
+    return rows
+
+q=norm(query)
+q_tokens=set(q.split())
+
+def score(label):
+    n=norm(label)
+    if not n:
+        return -1
+    if n == q:
+        return 10000
+    score=0
+    if n.startswith(q + ' '): score += 1200
+    if q and q in n: score += 500
+    tokens=set(n.split())
+    overlap=len(q_tokens & tokens)
+    # For multi-word searches, require every query token unless the normalized
+    # phrase itself is present. This keeps "solo leveling" from surfacing
+    # Strongest Leveling / Solo Camping while retaining season variants.
+    if len(q_tokens) > 1 and not (q_tokens <= tokens or (q and q in n)):
+        return -1
+    score += overlap*50
+    if q_tokens and q_tokens <= tokens: score += 250
+    # Keep season-specific variants near the base title, but not unrelated token hits.
+    if 'season' in tokens: score += 10
+    return score
+
+# MKissa establishes catalogue coverage/order; Gogo replaces exact duplicate titles.
+merged={}
+order=[]
+for ident,label,source in parse(mk_file,'mkissa') + parse(gogo_file,'gogo'):
+    key=norm(label)
+    if not key:
+        continue
+    if key not in merged:
+        merged[key]=(ident,label,source)
+        order.append(key)
+        continue
+    # Prefer Gogo for the same canonical title because it can fall back to Web Player.
+    if source == 'gogo':
+        merged[key]=(ident,label,source)
+
+ranked=[]
+for idx,key in enumerate(order):
+    ident,label,source=merged[key]
+    sc=score(label)
+    if sc <= 0:
+        continue
+    # Prefer Gogo only as a tiebreaker, not over a much better title match.
+    ranked.append((sc, 1 if source=='gogo' else 0, -idx, ident, label))
+ranked.sort(reverse=True)
+for _,_,_,ident,label in ranked[:20]:
+    print(f"{ident}\t{label}")
+PY_ANIMUX_EN_MERGE
+}
+
+# Resolve a MKissa-selected title to Gogoanime conservatively. Never choose the
+# first loosely related result: an exact canonical title wins; otherwise require
+# a season-aware near-exact match. This prevents opening the wrong anime.
+select_gogo_fallback_id() {
+    _animux_gogo_target="$1"
+    _animux_gogo_rows_file="$2"
+    python3 - "$_animux_gogo_target" "$mode" "$_animux_gogo_rows_file" <<'PY_ANIMUX_GOGO_PICK'
+import re, sys, unicodedata
+
+target, mode, path = sys.argv[1:4]
+
+def is_dub_label(v):
+    return bool(re.search(r'\((?:english\s+)?dub\)\s*(?:\(\d+\s+episodes?\))?\s*$', v, flags=re.I))
+
+def strip_meta(v):
+    v=re.sub(r'\s*\(\s*\d+(?:\.\d+)?\s+episodes?\s*\)\s*$', '', v, flags=re.I)
+    v=re.sub(r'\s*\((?:english\s+)?dub\)\s*$', '', v, flags=re.I)
+    return v.strip()
+
+def norm(v):
+    v=strip_meta(v)
+    v=unicodedata.normalize('NFKD',v).encode('ascii','ignore').decode().casefold()
+    v=re.sub(r'[^a-z0-9]+',' ',v)
+    return ' '.join(v.split())
+
+def season(v):
+    m=re.search(r'\bseason\s*(\d+)\b', norm(v))
+    return int(m.group(1)) if m else None
+
+t=norm(target); tt=set(t.split()); ts=season(target)
+rows=[]
+try:
+    lines=open(path,encoding='utf-8').read().splitlines()
+except OSError:
+    lines=[]
+for line in lines:
+    if '\t' not in line: continue
+    ident,label=line.split('\t',1)
+    if not ident.startswith('gogoanime:'): continue
+    if mode == 'dub' and not is_dub_label(label): continue
+    if mode != 'dub' and is_dub_label(label): continue
+    n=norm(label)
+    if not n: continue
+    if n == t:
+        print(ident); raise SystemExit(0)
+    cs=season(label)
+    # Never cross explicit seasons.
+    if ts is not None and cs != ts: continue
+    if ts is None and cs is not None: continue
+    ct=set(n.split())
+    if tt and tt <= ct and len(ct-tt) <= 2:
+        rows.append((len(tt & ct), -len(ct-tt), ident))
+if rows:
+    rows.sort(reverse=True)
+    print(rows[0][2])
+PY_ANIMUX_GOGO_PICK
+}
+
+# Resolve a selected English catalogue title to AniDB conservatively. AniDB
+# is used only when Gogoanime has no exact same-mode entry, so a loosely related
+# title must never be selected here either.
+select_anidb_fallback_id() {
+    _animux_anidb_target="$1"
+    _animux_anidb_rows_file="$2"
+    python3 - "$_animux_anidb_target" "$_animux_anidb_rows_file" <<'PY_ANIMUX_ANIDB_PICK'
+import re, sys, unicodedata
+
+target, path = sys.argv[1:3]
+
+def strip_meta(v):
+    v=re.sub(r'\s*\(\s*\d+(?:\.\d+)?\s+episodes?\s*\)\s*$', '', v, flags=re.I)
+    v=re.sub(r'\s*\((?:english\s+)?dub\)\s*$', '', v, flags=re.I)
+    return v.strip()
+
+def norm(v):
+    v=strip_meta(v)
+    v=unicodedata.normalize('NFKD',v).encode('ascii','ignore').decode().casefold()
+    v=re.sub(r'[^a-z0-9]+',' ',v)
+    return ' '.join(v.split())
+
+def season(v):
+    m=re.search(r'\bseason\s*(\d+)\b', norm(v))
+    return int(m.group(1)) if m else None
+
+t=norm(target); tt=set(t.split()); ts=season(target)
+rows=[]
+try:
+    lines=open(path,encoding='utf-8').read().splitlines()
+except OSError:
+    lines=[]
+for line in lines:
+    if '\t' not in line: continue
+    ident,label=line.split('\t',1)
+    if not ident.startswith('anidb:'): continue
+    n=norm(label)
+    if not n: continue
+    if n == t:
+        print(ident); raise SystemExit(0)
+    cs=season(label)
+    if ts is not None and cs != ts: continue
+    if ts is None and cs is not None: continue
+    ct=set(n.split())
+    if tt and tt <= ct and len(ct-tt) <= 2:
+        rows.append((len(tt & ct), -len(ct-tt), ident))
+if rows:
+    rows.sort(reverse=True)
+    print(rows[0][2])
+PY_ANIMUX_ANIDB_PICK
+}
+
 # search the query and give results
 search_anime_uncached() {
+    if [ "$provider" = "allanime" ]; then
+        query_normalized="$(printf "%s" "$1" | sed 's/+/ /g')"
+        _animux_en_tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/animux-en-search.XXXXXX")" || return 1
+        _animux_en_mk_file="$_animux_en_tmpdir/mkissa.tsv"
+        _animux_en_gogo_file="$_animux_en_tmpdir/gogo.tsv"
+
+        if mkissa_search "$1" >"$_animux_en_mk_file" 2>"$_animux_en_tmpdir/mkissa.err"; then
+            _animux_mkissa_status=0
+        else
+            _animux_mkissa_status=$?
+        fi
+        if [ "$mode" = "dub" ]; then
+            "$animux_anime_extractor" search --lang en --dub "$query_normalized" \
+                >"$_animux_en_gogo_file" 2>"$_animux_en_tmpdir/gogo.err" || _animux_gogo_status=$?
+        else
+            "$animux_anime_extractor" search --lang en "$query_normalized" \
+                >"$_animux_en_gogo_file" 2>"$_animux_en_tmpdir/gogo.err" || _animux_gogo_status=$?
+        fi
+        _animux_gogo_status="${_animux_gogo_status:-0}"
+
+        _animux_en_merged="$(merge_english_search_results "$query_normalized" "$_animux_en_mk_file" "$_animux_en_gogo_file")"
+        if [ -n "$_animux_en_merged" ]; then
+            printf '%s\n' "$_animux_en_merged"
+            rm -rf "$_animux_en_tmpdir"
+            unset _animux_gogo_status
+            return 0
+        fi
+
+        if [ "$_animux_mkissa_status" -eq 22 ]; then
+            printf '%s\n' "[animux] MKissa fue bloqueado por Cloudflare y Gogoanime no devolvió resultados." >&2
+        else
+            printf '%s\n' "[animux] MKissa/Gogoanime no devolvieron resultados para la búsqueda." >&2
+        fi
+        rm -rf "$_animux_en_tmpdir"
+        unset _animux_gogo_status
+        return 1
+    fi
+
+    if [ "$provider" = "anidb" ]; then
+        _animux_anidb_results="$(anidb_search "$1")"
+        _animux_anidb_status=$?
+        if [ "$_animux_anidb_status" -eq 0 ] &&
+            [ -n "$_animux_anidb_results" ]; then
+            printf '%s\n' "$_animux_anidb_results"
+            return 0
+        fi
+        query_normalized="$(printf "%s" "$1" | sed 's/+/ /g')"
+        printf '%s\n' "[animux] AniDB no devolvió resultados; probando Gogoanime." >&2
+        if [ "$mode" = "dub" ]; then
+            "$animux_anime_extractor" search --lang en --dub "$query_normalized"
+        else
+            "$animux_anime_extractor" search --lang en "$query_normalized"
+        fi
+        return
+    fi
+
     if [ "$provider" = "python-extractor" ]; then
         query_normalized="$(printf "%s" "$1" | sed 's/+/ /g')"
         if [ "$mode" = "dub" ]; then
@@ -2614,7 +4108,47 @@ search_anime_uncached() {
 search_anime() {
     _animux_cache_query="$(normalize_cache_value "$1")"
     _animux_cache_search_key="language=$sub_lang|mode=$mode|provider=$provider|query=$_animux_cache_query"
-    cache_get_or_run search 21600 "$_animux_cache_search_key" search_anime_uncached "$1"
+    [ "$provider" = "allanime" ] && \
+        _animux_cache_search_key="${_animux_cache_search_key}|catalog=english-v4"
+
+    case "$provider" in
+        anidb) _animux_expected_prefix='anidb:' ;;
+        allanime) _animux_expected_prefix='' ;;
+        *)
+            cache_get_or_run search 21600 "$_animux_cache_search_key" search_anime_uncached "$1"
+            return
+            ;;
+    esac
+
+    _animux_cache_hash="$(cache_digest "$_animux_cache_search_key")" || {
+        search_anime_uncached "$1"
+        return
+    }
+    _animux_cache_file="$animux_cache_root/search/$_animux_cache_hash"
+    _animux_cached="$(cache_read "$_animux_cache_file" 21600 2>/dev/null)"
+    if [ -n "$_animux_cached" ]; then
+        if [ "$provider" = "anidb" ] && printf '%s\n' "$_animux_cached" | grep -q '^anidb:'; then
+            printf '%s\n' "$_animux_cached"; return 0
+        fi
+        if [ "$provider" = "allanime" ]; then
+            # English auto search intentionally merges MKissa catalogue rows with
+            # Gogoanime playback-capable rows; mixed IDs are valid cache content.
+            printf '%s\n' "$_animux_cached"; return 0
+        fi
+        rm -f "$_animux_cache_file" 2>/dev/null
+    fi
+
+    _animux_cache_output="$(search_anime_uncached "$1")"
+    _animux_cache_status=$?
+    if [ "$_animux_cache_status" -eq 0 ]; then
+        if [ "$provider" = "anidb" ] && printf '%s\n' "$_animux_cache_output" | grep -q '^anidb:'; then
+            cache_write "$_animux_cache_file" "$_animux_cache_output"
+        elif [ "$provider" = "allanime" ] && [ -n "$_animux_cache_output" ]; then
+            cache_write "$_animux_cache_file" "$_animux_cache_output"
+        fi
+    fi
+    printf '%s\n' "$_animux_cache_output"
+    return "$_animux_cache_status"
 }
 
 time_until_next_ep() {
@@ -2633,9 +4167,15 @@ time_until_next_ep() {
 
 # get the episodes list of the selected anime
 episodes_list_uncached() {
+    case "$1:$provider" in
+        *:allanime)
+            mkissa_episodes "$1"
+            return
+            ;;
+    esac
     if [ "$provider" = "python-extractor" ] || is_python_extractor_id "$1"; then
         extractor_lang="$sub_lang"
-        case "$1" in gogoanime:*) extractor_lang="en" ;; esac
+        case "$1" in gogoanime:* | anidb:* | anizone:*) extractor_lang="en" ;; esac
         if [ "$mode" = "dub" ]; then
             "$animux_anime_extractor" episodes --lang "$extractor_lang" --dub "$1"
         else
@@ -2731,6 +4271,9 @@ reset_stream_state() {
     provider_ext=""
     provider_protocol=""
     provider_extractor=""
+    provider_audio_lang=""
+    provider_subtitle_url=""
+    provider_subtitle_lang=""
     provider_episode_url=""
     provider_series_url=""
     selected_format_id=""
@@ -2847,6 +4390,24 @@ play_episode() {
         [ "$use_external_menu" = "2" ] && wait
         return 0
     fi
+    _animux_audio_flag=""
+    _animux_subtitle_flag=""
+    _animux_iina_audio_flag=""
+    _animux_iina_subtitle_flag=""
+    [ -n "${provider_audio_lang:-}" ] && {
+        _animux_audio_flag="--alang=$provider_audio_lang"
+        _animux_iina_audio_flag="--mpv-alang=$provider_audio_lang"
+    }
+    [ -n "${provider_subtitle_url:-}" ] && {
+        _animux_subtitle_flag="--sub-file=$provider_subtitle_url"
+        _animux_iina_subtitle_flag="--mpv-sub-file=$provider_subtitle_url"
+    }
+
+    _animux_play_url="$episode"
+    case "$player_function" in
+        mpv* | *iina*) animux_prepare_play_url ;;
+    esac
+
     # shellcheck disable=SC2086
     case "$player_function" in
         debug)
@@ -2859,12 +4420,12 @@ play_episode() {
             ;;
         mpv*)
             if [ "$no_detach" = 0 ]; then
-                nohup $player_function $skip_flag $stream_player_options --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$episode" $refr_flag >/dev/null 2>&1 &
+                nohup $player_function $skip_flag $stream_player_options $_animux_audio_flag $_animux_subtitle_flag --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$_animux_play_url" $refr_flag >/dev/null 2>&1 &
                 _animux_player_pid=$!
                 kill -0 "$_animux_player_pid" 2>/dev/null ||
                     playback_succeeded=0
             else
-                $player_function $skip_flag $stream_player_options $refr_flag --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$episode"
+                $player_function $skip_flag $stream_player_options $_animux_audio_flag $_animux_subtitle_flag $refr_flag --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$_animux_play_url"
                 mpv_exitcode=$?
                 [ "$mpv_exitcode" -eq 0 ] || playback_succeeded=0
                 [ "$exit_after_play" = 1 ] && [ -z "$range" ] && exit "$mpv_exitcode"
@@ -2876,9 +4437,9 @@ play_episode() {
             [ -n "$refr_flag" ] && refr_flag="--mpv-${refr_flag#--}"
             if pgrep -f "IINA" >/dev/null 2>&1; then
                 # omit --keep-running when an IINA instance exists to prevent hanging
-                nohup $player_function --no-stdin --mpv-tls-verify=no --mpv-force-media-title="${allanime_title}Episode ${ep_no}" $refr_flag "$episode" >/dev/null 2>&1 &
+                nohup $player_function --no-stdin $stream_player_options --mpv-tls-verify=no --mpv-force-media-title="${allanime_title}Episode ${ep_no}" $_animux_iina_audio_flag $_animux_iina_subtitle_flag $refr_flag "$_animux_play_url" >/dev/null 2>&1 &
             else
-                nohup $player_function --no-stdin --mpv-tls-verify=no --keep-running --mpv-force-media-title="${allanime_title}Episode ${ep_no}" $refr_flag "$episode" >/dev/null 2>&1 &
+                nohup $player_function --no-stdin $stream_player_options --mpv-tls-verify=no --keep-running --mpv-force-media-title="${allanime_title}Episode ${ep_no}" $_animux_iina_audio_flag $_animux_iina_subtitle_flag $refr_flag "$_animux_play_url" >/dev/null 2>&1 &
             fi
             ;;
         flatpak_mpv) flatpak run io.mpv.Mpv --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$episode" $refr_flag >/dev/null 2>&1 & ;;
@@ -2981,6 +4542,9 @@ snapshot_stream_state() {
     _animux_saved_provider_ext="${provider_ext:-}"
     _animux_saved_provider_protocol="${provider_protocol:-}"
     _animux_saved_provider_extractor="${provider_extractor:-}"
+    _animux_saved_provider_audio_lang="${provider_audio_lang:-}"
+    _animux_saved_provider_subtitle_url="${provider_subtitle_url:-}"
+    _animux_saved_provider_subtitle_lang="${provider_subtitle_lang:-}"
     _animux_saved_provider_episode_url="${provider_episode_url:-}"
     _animux_saved_provider_series_url="${provider_series_url:-}"
     _animux_saved_selected_format_id="${selected_format_id:-}"
@@ -3013,6 +4577,9 @@ restore_stream_state() {
     provider_ext="$_animux_saved_provider_ext"
     provider_protocol="$_animux_saved_provider_protocol"
     provider_extractor="$_animux_saved_provider_extractor"
+    provider_audio_lang="$_animux_saved_provider_audio_lang"
+    provider_subtitle_url="$_animux_saved_provider_subtitle_url"
+    provider_subtitle_lang="$_animux_saved_provider_subtitle_lang"
     provider_episode_url="$_animux_saved_provider_episode_url"
     provider_series_url="$_animux_saved_provider_series_url"
     selected_format_id="$_animux_saved_selected_format_id"
@@ -3418,7 +4985,8 @@ jkanime_connect_timeout="${ANIMUX_JKANIME_CONNECT_TIMEOUT:-${ANI_CLI_JKANIME_CON
 jkanime_max_time="${ANIMUX_JKANIME_MAX_TIME:-${ANI_CLI_JKANIME_MAX_TIME:-10}}"
 
 agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:150.0) Gecko/20100101 Firefox/150.0"
-allanime_refr="https://youtu-chan.com"
+allanime_refr="https://mkissa.to"
+allanime_cdn="https://cdn.mkissa.net/all/mk/_app/immutable"
 mode="${ANIMUX_MODE:-${ANI_CLI_MODE:-sub}}"
 sub_lang="${ANIMUX_LANG:-${ANI_CLI_LANG:-en}}"
 provider="${ANIMUX_PROVIDER:-${ANI_CLI_PROVIDER:-auto}}"
@@ -3426,9 +4994,14 @@ animux_cache_enabled="${ANIMUX_CACHE:-${ANI_CLI_CACHE:-1}}"
 [ "$animux_cache_enabled" = "0" ] || animux_cache_enabled=1
 animux_cache_root="${XDG_CACHE_HOME:-$HOME/.cache}/animux"
 provider_referrer="https://jkanime.net"
+provider_audio_lang=""
+provider_subtitle_url=""
+provider_subtitle_lang=""
 allanime_base="allanime.day"
-allanime_api="https://api.${allanime_base}"
-allanime_key="$(printf '%s' 'Xot36i3lK3:v1' | openssl dgst -sha256 -binary | od -A n -t x1 | tr -d ' \n')"
+allanime_api="https://api.mkissa.net"
+allanime_query_hash="f4662f4b7510b26795dd53ef824a0bf1740fbbc5d1273fab18222ac831bca8d0"
+allanime_key=""
+allanime_epoch=""
 download_dir="${ANIMUX_DOWNLOAD_DIR:-${ANI_CLI_DOWNLOAD_DIR:-.}}"
 log_episode="${ANIMUX_LOG:-${ANI_CLI_LOG:-1}}"
 quality="${ANIMUX_QUALITY:-${ANI_CLI_QUALITY:-best}}"
@@ -3437,9 +5010,9 @@ active_server="$configured_server"
 configured_source="${ANIMUX_SOURCE:-${ANI_CLI_SOURCE:-auto}}"
 active_source="$configured_source"
 stream_profile="${ANIMUX_STREAM_PROFILE:-${ANI_CLI_STREAM_PROFILE:-default}}"
-stream_cache_secs="${ANIMUX_CACHE_SECS:-${ANI_CLI_CACHE_SECS:-30}}"
-stream_readahead_secs="${ANIMUX_READAHEAD_SECS:-${ANI_CLI_READAHEAD_SECS:-30}}"
-stream_demuxer_max_bytes="${ANIMUX_DEMUXER_MAX_BYTES:-${ANI_CLI_DEMUXER_MAX_BYTES:-150MiB}}"
+stream_cache_secs="${ANIMUX_CACHE_SECS:-${ANI_CLI_CACHE_SECS:-600}}"
+stream_readahead_secs="${ANIMUX_READAHEAD_SECS:-${ANI_CLI_READAHEAD_SECS:-600}}"
+stream_demuxer_max_bytes="${ANIMUX_DEMUXER_MAX_BYTES:-${ANI_CLI_DEMUXER_MAX_BYTES:-512MiB}}"
 stream_network_timeout="${ANIMUX_NETWORK_TIMEOUT:-${ANI_CLI_NETWORK_TIMEOUT:-15}}"
 list_servers=0
 list_sources=0
@@ -3584,7 +5157,7 @@ while [ $# -gt 0 ]; do
         -P | --provider)
             [ $# -lt 2 ] && die "missing argument for --provider!"
             case "$2" in
-                jkanime | animeflv | animefenix | tioanime | animeav1 | monoschino | gogoanime)
+                jkanime | animeflv | animefenix | tioanime | animeav1 | monoschino | gogoanime | anidb | anizone)
                     configured_source="$2"
                     active_source="$configured_source"
                     provider="python-extractor"
@@ -3625,7 +5198,7 @@ case "$configured_server" in
 esac
 
 case "$configured_source" in
-    auto | jkanime | animeflv | animefenix | tioanime | animeav1 | monoschino | gogoanime) ;;
+    auto | jkanime | animeflv | animefenix | tioanime | animeav1 | monoschino | gogoanime | anidb | anizone) ;;
     *) die "Invalid source id: $configured_source" ;;
 esac
 case "$stream_profile" in
@@ -3648,7 +5221,7 @@ if [ "$initial_menu_eligible" = "1" ]; then
     from_initial_menu=1
 fi
 
-provider="$(resolve_provider)" || die "Unsupported provider: $provider. Use auto, allanime or python-extractor."
+provider="$(resolve_provider)" || die "Unsupported provider: $provider. Use auto, allanime, anidb or python-extractor."
 if [ "$provider" = "python-extractor" ] && { [ -z "$animux_anime_extractor" ] || [ ! -x "$animux_anime_extractor" ]; }; then
     die "Internal anime extractor helper not found. Reinstall animux or set ANIMUX_LIBEXEC_DIR."
 fi
@@ -3658,7 +5231,7 @@ fi
 [ "$external_menu_normal_window" = "1" ] && external_menu_args="-normal-window"
 status_msg "Checking dependencies..."
 dep_ch "curl" "sed" "grep" || true
-[ "$provider" = "python-extractor" ] && dep_ch "python3"
+case "$provider" in python-extractor | anidb) dep_ch "python3" ;; esac
 
 
 
@@ -3682,7 +5255,7 @@ trap 'cleanup' EXIT
 trap 'cleanup; exit 1' INT HUP TERM
 
 check_provider_deps() {
-    [ "$provider" = "python-extractor" ] && dep_ch "python3"
+    case "$provider" in python-extractor | anidb) dep_ch "python3" ;; esac
 }
 
 library_flow() {
@@ -3960,7 +5533,7 @@ interactive_flow() {
                             query=""
                             select_initial_mode
                             from_initial_menu=1
-                            provider="$(resolve_provider)" || die "Unsupported provider: $provider. Use auto, allanime or python-extractor."
+                            provider="$(resolve_provider)" || die "Unsupported provider: $provider. Use auto, allanime, anidb or python-extractor."
                             check_provider_deps
                             break
                         else
@@ -4059,3 +5632,7 @@ interactive_flow
 #
 # Project repository: https://github.com/MarcoAnotino/animux
 # Forked from https://github.com/pystardust/ani-cli
+
+
+
+

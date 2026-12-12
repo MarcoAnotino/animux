@@ -1,3 +1,4 @@
+
 import unittest
 
 from extractor import AnimeExtractor, parse_command_options
@@ -43,7 +44,7 @@ class TestSourceIds(unittest.TestCase):
             set(SUPPORTED_SOURCES),
             {
                 "jkanime", "animeflv", "animeav1", "tioanime",
-                "animefenix", "monoschino", "gogoanime",
+                "animefenix", "monoschino", "gogoanime", "anidb", "anizone",
             },
         )
         for source in SUPPORTED_SOURCES:
@@ -85,15 +86,52 @@ class TestLanguageFallback(unittest.TestCase):
         self.assertEqual(calls, ["monoschino-search", "animeflv-search"])
         self.assertEqual(results[0]["extractor"], "animeflv")
 
-    def test_english_uses_only_gogoanime(self):
+    def test_english_skips_retired_anidb_and_prefers_anizone_then_gogoanime(self):
+        # anidb.app shut down in 2026 and now redirects to an app landing page.
         calls = []
         classes = (
             fake_source("jkanime", calls, results=True),
-            fake_source("gogoanime", calls, results=True),
+            fake_source("gogoanime", calls, results=True, supports_dub=True),
+            fake_source("anidb", calls, results=False, supports_dub=True),
+            fake_source("anizone", calls, results=False, supports_dub=True),
         )
         results = AnimeExtractor(classes).search("Solo Leveling", lang="en")
-        self.assertEqual(calls, ["gogoanime-search"])
+        self.assertEqual(calls, ["anizone-search", "gogoanime-search"])
         self.assertEqual(results[0]["extractor"], "gogoanime")
+
+    def test_saved_anidb_ids_fall_back_by_title_without_calling_anidb(self):
+        calls = []
+        classes = (
+            fake_source("anidb", calls, results=True, supports_dub=True),
+            fake_source("anizone", calls, results=True, supports_dub=True),
+        )
+        result = AnimeExtractor(classes).get_episode(
+            "anidb:solo-leveling-4883", "1", title="Solo Leveling", lang="en"
+        )
+        self.assertNotIn("anidb", calls)
+        self.assertNotIn("anidb-search", calls)
+        self.assertEqual(result["extractor"], "anizone")
+
+    def test_saved_anidb_ids_list_episodes_using_title_without_numeric_suffix(self):
+        searched = []
+
+        class AniZone:
+            site_name = "anizone"
+            supports_dub = True
+            _VALID_URL = r"$^"
+
+            def search(self, title, dub=False):
+                searched.append(title)
+                return [{"id": "anizone:x", "title": title, "extractor": "anizone"}]
+
+            def list_episodes(self, ident, dub=False):
+                return ["1", "2"]
+
+        episodes = AnimeExtractor((AniZone,)).list_episodes(
+            "anidb:solo-leveling-season-2-arise-from-the-shadow-4884", lang="en"
+        )
+        self.assertEqual(episodes, ["1", "2"])
+        self.assertEqual(searched, ["solo leveling season 2 arise from the shadow"])
 
     def test_episode_falls_through_animeflv_to_animefenix(self):
         calls = []
@@ -141,3 +179,5 @@ class TestLanguageFallback(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+

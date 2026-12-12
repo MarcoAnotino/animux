@@ -9,6 +9,7 @@ import concurrent.futures
 import dataclasses
 import threading
 import time
+import urllib.parse
 import urllib.request
 
 
@@ -41,7 +42,27 @@ def probe_stream(
     cancel_event=None,
     clock=time.monotonic,
 ):
-    """Read a small bounded range and measure first-byte latency and speed."""
+    """Read a small bounded range and measure first-byte latency and speed.
+
+    HLS playlists are only a few KB of text, so for them the media segments
+    are measured instead (see probe_hls_throughput).
+    """
+    if _looks_like_hls(url) and opener is None:
+        started = clock()
+        measured = probe_hls_throughput(
+            url, referer, max_bytes=max_bytes, timeout=timeout
+        )
+        if not measured.ok:
+            return ProbeResult(candidate_id, False, status="error")
+        return ProbeResult(
+            candidate_id,
+            True,
+            latency=measured.latency,
+            bytes_read=measured.bytes_read,
+            elapsed=max(0.0, clock() - started),
+            bytes_per_second=measured.bytes_per_second,
+            status="ok",
+        )
     max_bytes = int(max_bytes)
     timeout = float(timeout)
     if max_bytes < 1 or max_bytes > 1_048_576:
@@ -195,3 +216,176 @@ def choose_stable_quality(bytes_per_second, available):
         if margin >= 1.35:
             return f"{height}p"
     return f"{min(heights)}p"
+
+
+def _looks_like_hls(url):
+    return urllib.parse.urlsplit(str(url)).path.lower().endswith(".m3u8")
+
+
+@dataclasses.dataclass(frozen=True)
+class HlsThroughput:
+    ok: bool
+    bytes_per_second: float = 0.0
+    required_bytes_per_second: float = 0.0
+    latency: float = 0.0
+    bytes_read: int = 0
+
+    @property
+    def ratio(self):
+        """Download speed divided by the stream's real bitrate."""
+        if not self.ok or self.required_bytes_per_second <= 0:
+            return None
+        return self.bytes_per_second / self.required_bytes_per_second
+
+
+_PROBE_USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+)
+
+
+def _probe_headers(referer):
+    headers = {"User-Agent": _PROBE_USER_AGENT, "Accept": "*/*"}
+    if referer:
+        headers["Referer"] = referer
+    return headers
+
+
+def _read_playlist(url, referer, timeout):
+    request = urllib.request.Request(url, headers=_probe_headers(referer))
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        body = response.read(2_097_152)
+        return body.decode("utf-8", errors="replace"), response.geturl()
+
+
+def _best_variant(text, base_url):
+    best = None
+    pending = None
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("#EXT-X-STREAM-INF"):
+            pending = 0
+            for part in line.split(":", 1)[-1].split(","):
+                key, _, value = part.partition("=")
+                if key.strip() == "BANDWIDTH" and value.strip().isdigit():
+                    pending = int(value)
+        elif line and not line.startswith("#") and pending is not None:
+            if best is None or pending > best[0]:
+                best = (pending, urllib.parse.urljoin(base_url, line))
+            pending = None
+    return best
+
+
+def _media_segments(text, base_url):
+    segments = []
+    duration = None
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("#EXTINF:"):
+            try:
+                duration = float(line[8:].split(",", 1)[0])
+            except ValueError:
+                duration = None
+        elif line and not line.startswith("#") and duration:
+            segments.append((duration, urllib.parse.urljoin(base_url, line)))
+            duration = None
+    return segments
+
+
+def _download_segment(url, referer, max_bytes, deadline, clock):
+    request = urllib.request.Request(
+        url,
+        headers={**_probe_headers(referer), "Range": f"bytes=0-{max_bytes - 1}"},
+    )
+    started = clock()
+    first_byte = None
+    read = 0
+    total = 0
+    remaining = max(0.1, deadline - clock())
+    with urllib.request.urlopen(request, timeout=remaining) as response:
+        content_range = response.headers.get("Content-Range", "")
+        if "/" in content_range and content_range.rsplit("/", 1)[1].isdigit():
+            total = int(content_range.rsplit("/", 1)[1])
+        elif int(getattr(response, "status", 200) or 200) == 200:
+            total = int(response.headers.get("Content-Length") or 0)
+        while read < max_bytes and clock() < deadline:
+            chunk = response.read(min(16_384, max_bytes - read))
+            if not chunk:
+                break
+            if first_byte is None:
+                first_byte = clock()
+            read += len(chunk)
+    latency = (first_byte - started) if first_byte is not None else 0.0
+    return read, total, latency
+
+
+def probe_hls_throughput(
+    url,
+    referer="",
+    *,
+    segments=3,
+    max_bytes=524_288,
+    timeout=6.0,
+    clock=time.monotonic,
+):
+    """Measure parallel segment download speed against the real bitrate.
+
+    Downloads up to ``max_bytes`` of ``segments`` consecutive segments of the
+    highest-bandwidth variant at once (the prefetch proxy also downloads in
+    parallel) and compares the aggregate speed to the bitrate implied by
+    those segments' full sizes and durations.  Bounded by ``timeout``.
+    """
+    deadline = clock() + float(timeout)
+    try:
+        text, base_url = _read_playlist(url, referer, timeout)
+        variant = _best_variant(text, base_url)
+        if variant is not None:
+            text, base_url = _read_playlist(variant[1], referer, timeout)
+        media = _media_segments(text, base_url)
+    except Exception:
+        return HlsThroughput(False)
+    if not media or "#EXT-X-BYTERANGE" in text:
+        return HlsThroughput(False)
+
+    start = min(2, max(0, len(media) - segments))
+    chosen = media[start:start + max(1, int(segments))]
+    executor = concurrent.futures.ThreadPoolExecutor(
+        max_workers=len(chosen), thread_name_prefix="animux-hls-probe"
+    )
+    began = clock()
+    try:
+        futures = [
+            executor.submit(
+                _download_segment, seg_url, referer, int(max_bytes), deadline, clock
+            )
+            for _, seg_url in chosen
+        ]
+        results = []
+        for (duration, _), future in zip(chosen, futures):
+            try:
+                results.append((duration,) + future.result(
+                    timeout=max(0.1, deadline - clock() + 1.0)
+                ))
+            except Exception:
+                continue
+    finally:
+        executor.shutdown(wait=False)
+    elapsed = max(0.001, clock() - began)
+
+    bytes_read = sum(item[1] for item in results)
+    if not results or bytes_read == 0:
+        return HlsThroughput(False)
+    sized = [item for item in results if item[2] > 0]
+    if sized:
+        required = sum(item[2] for item in sized) / sum(item[0] for item in sized)
+    elif variant is not None:
+        required = variant[0] / 8
+    else:
+        return HlsThroughput(False)
+    return HlsThroughput(
+        True,
+        bytes_per_second=bytes_read / elapsed,
+        required_bytes_per_second=required,
+        latency=min(item[3] for item in results),
+        bytes_read=bytes_read,
+    )

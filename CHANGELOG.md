@@ -1,3 +1,4 @@
+
 # Changelog
 
 ## [Unreleased] - animux
@@ -5,6 +6,29 @@
 Upstream base: pystardust/ani-cli
 
 ### Added
+- **Smooth playback on slow CDNs** — HLS streams play in mpv/IINA through a
+  local prefetch proxy (`anime-extractor hls-proxy`) that downloads upcoming
+  segments in parallel; measured ~4x faster on a throttled AniZone CDN with
+  identical bytes. `ANIMUX_HLS_PREFETCH=0` disables it.
+- **Speed-aware source selection** — before playback, three segments are
+  downloaded in parallel and compared to the stream's real bitrate; slow CDNs
+  make Animux try up to two more sources at the same quality.
+  `ANIMUX_SPEED_CHECK=0` disables it.
+
+### Changed
+- **Large player buffer by default** — the default and stable profiles now give
+  mpv and IINA (previously mpv only, stable only) a 10-minute / 512 MiB
+  read-ahead buffer and wait for 5 s of buffer before resuming after a stall.
+- **Stable profile probes media, not playlists** — HLS candidates are measured
+  by downloading segments instead of the few-KB playlist text.
+
+### Removed
+- **AniDB as an active source** — anidb.app shut down (every path redirects to
+  an app landing page); English routing is now AniZone → Gogoanime and saved
+  `anidb:` IDs resolve by title.
+
+### Added (earlier)
+- **AniDB current frontend extractor** — English sub/dub now uses AniDB as the primary source via `/browse?q=...`, `/api/frontend/anime/<id>/episodes`, and `/api/frontend/episode/<id>/languages`, with Cloudflare-aware transport and Gogoanime fallback.
 - **Manual episode-server selection** — list sanitized embed candidates with
   `--list-servers`, select one with `--server`, or switch servers from the
   playback menu while preserving episode, language, mode, and quality.
@@ -32,8 +56,8 @@ Upstream base: pystardust/ani-cli
 - **Provider fallback expansion** — Spanish subtitles now use JKanime →
   AnimeFLV → AnimeFenix → TioAnime → AnimeAV1; Spanish dub uses MonosChinos →
   AnimeFLV → AnimeAV1.
-- **English Python fallback** — AllAnime remains primary and falls back to
-  Gogoanime for empty searches and unresolved episodes.
+- **English source routing** — AniDB is primary for English sub/dub and falls
+  back to Gogoanime for empty searches and unresolved episodes.
 - **Language-aware extractor CLI** — `search`, `episodes`, and `episode` accept
   `--lang en|es` while defaulting to Spanish for compatibility.
 - **Graphics cleanup** — cover images are cleared instantly on Esc or episode selection (no lingering)
@@ -51,3 +75,5 @@ Upstream base: pystardust/ani-cli
 ### Attribution
 
 - Based on [pystardust/ani-cli](https://github.com/pystardust/ani-cli), licensed under GPL-3.0.
+
+
