@@ -1,6 +1,6 @@
 # Animux para Android — diseño
 
-Fecha: 2026-12-12 · Estado: borrador para aprobación
+Fecha: 2026-12-12 · Estado: borrador para aprobación (revisado tras la verificación del constructor)
 
 ## Intención
 
@@ -56,7 +56,8 @@ tiendas.
   - `curl` (en `base.py`, `animeflv.py`) → reemplazable por `urllib`.
   - `yt-dlp` (fallback de JKAnime) → usable como librería de Python.
   - `curl-cffi` / curl-impersonate (AniZone, para pasar Cloudflare) →
-    **riesgo principal**: puede no tener build para Android.
+    puede no tener build para Android. Deja de ser crítico porque el inglés
+    pasa a depender primero de Miruro (ver "Fuentes en inglés").
 - Las portadas en escritorio salen de Jikan/AniList (`animux`, funciones
   `cover_pick_*`).
 - Instalación por APK; se depura con `adb` por USB.
@@ -71,6 +72,30 @@ tiendas.
 
 El autor eligió **A**. Se descartó una app web empaquetada (WebView) porque el
 reproductor y la fluidez serían peores, justo lo que se quiere evitar.
+
+## Fuentes en inglés
+
+El autor aprobó agregar **Miruro** (`miruro.cx`) como primera fuente en
+inglés, siguiendo a ani-cli upstream, que la adoptó el 2026-11-25 (#1993).
+Orden nuevo, en escritorio y en móvil: **Miruro → AniZone → Gogoanime**.
+
+- La página `/watch/<id>/x?ep=N` trae pistas `sub`, `ssub` (softsub) y
+  `dub`; cada una lista servidores con sus cabeceras `Referer`/`Origin`,
+  streams HLS reales y subtítulos en inglés `.vtt`. La búsqueda es
+  `/search?q=`. Referencia de parseo: funciones `miruro_*` de ani-cli
+  (GPL-3, misma licencia que animux).
+- Probado el 2026-12-12 desde la Mac con `curl` simple: sin bloqueo de
+  Cloudflare (0.4–0.5 s por página); un servidor midió 5.7 MB/s (19× el
+  bitrate). Otros devolvieron 403 con un parseo rápido que no emparejaba bien
+  las cabeceras de cada servidor; el extractor debe asociar a cada servidor
+  sus propias cabeceras, como hace ani-cli, y la verificación de velocidad
+  elige entre ellos.
+- El extractor de Miruro se escribe en el paquete Python compartido, con
+  pruebas, y también mejora animux de escritorio.
+- *Decisión del diseñador*: si las tres fuentes fallan salvo el reproductor
+  web de Gogoanime (`ext: "html"`), la app lo abre en un WebView dentro de la
+  app como último recurso, avisando que esa reproducción no usa el proxy ni el
+  buffer.
 
 ## Arquitectura (A)
 
@@ -159,19 +184,30 @@ Mockup aprobado tal cual por el autor:
   estado que muestre qué fuente se está probando), y errores que digan qué
   pasó y qué hacer (cambiar fuente, reintentar).
 
+## Punto de partida
+
+El trabajo actual quedó guardado en la rama `feat/smooth-streaming-android-prep`
+(commit `45e00e9`); esa es la base, y "la suite de escritorio sigue en verde" se
+mide contra ella. `main` no cambia. Las carpetas `.animux-*-backup-*` de la
+raíz son respaldos del autor y no se tocan.
+
 ## Fase 0: prueba técnica (antes de construir la UI)
 
-App mínima que, en el Phone 3, ejecute con Chaquopy: búsqueda, episodios y
-resolución de stream en JKAnime (es) y AniZone (en), y reproduzca un HLS por
-el proxy en ExoPlayer.
+Antes de la fase 0, en escritorio: extractor de Miruro con pruebas, integrado
+como primera fuente en inglés y con la suite completa en verde.
+
+Después, una app mínima que, en el Phone 3, ejecute con Chaquopy: búsqueda,
+episodios y resolución de stream en JKAnime (es) y Miruro (en), y reproduzca
+un HLS por el proxy en ExoPlayer.
 
 Criterios para seguir:
 
 1. Los extractores en español resuelven un episodio.
-2. AniZone pasa Cloudflare en Android (con `curl-cffi` o alternativa).
-   Si **no** lo logra, la app sigue adelante con inglés vía Gogoanime, y se
-   le informa al autor antes de continuar.
-3. ExoPlayer reproduce por el proxy local con subtítulos.
+2. Miruro resuelve un episodio en inglés (sub y dub) en Android.
+3. ExoPlayer reproduce por el proxy local con subtítulos `.vtt`.
+4. AniZone en Android se intenta con un tope de 1 día de trabajo
+   (`curl-cffi` o alternativa); si no se logra, queda solo como fuente de
+   escritorio y se informa al autor. No bloquea la v1.
 
 ## Pruebas
 
