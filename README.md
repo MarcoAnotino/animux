@@ -27,6 +27,7 @@ Animux is a customized and extended project originally based on [pystardust/ani-
 - [ASCII art](#ascii-art)
 - [Development](#development)
 - [Android](#android)
+- [Security](#security)
 - [Uninstall](#uninstall)
 - [Credits](#credits)
 - [License](#license)
@@ -665,6 +666,26 @@ Install on the connected phone:
 ```sh
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
+
+---
+
+## Security
+
+Provider pages, playlists and URLs are treated as untrusted input. In practice:
+
+- mpv, IINA, flatpak mpv and syncplay are launched with TLS certificate
+  verification on (`--tls-verify=yes`; mpv's own default is off). A CDN with
+  an invalid certificate fails instead of playing.
+- Provider values reach the player as single quoted arguments; stream,
+  subtitle and referer URLs must be one-line `http(s)` URLs.
+- The local HLS proxy fetches only public `http(s)` URLs, caps response
+  sizes and serves paths that carry a random secret.
+- Watch history (`ani-hsts`) is owner-only (`0600`).
+- The Android app excludes its library and history from cloud backup and
+  device transfer, and logs player diagnostics only in debug builds.
+
+The full audit, threat model, control checklist and remediation plan are in
+[`docs/security/`](docs/security/SECURITY_AUDIT.md).
 
 ---
 

@@ -437,7 +437,7 @@ def subtitle(url, referer, origin, cache_dir=None):
         for mime, ext, pattern in _SUBTITLE_FORMATS:
             if pattern.match(head):
                 directory = _text(cache_dir) or _cache_dir
-                name = "sub-" + hashlib.sha1(url.encode("utf-8")).hexdigest()[:12] + ext
+                name = "sub-" + hashlib.sha1(url.encode("utf-8"), usedforsecurity=False).hexdigest()[:12] + ext
                 path = os.path.join(directory, name)
                 fd, temp = tempfile.mkstemp(prefix=".sub.", suffix=".tmp", dir=directory)
                 try:
