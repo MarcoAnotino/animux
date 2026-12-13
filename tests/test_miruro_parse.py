@@ -27,9 +27,17 @@ class MiruroParseTests(unittest.TestCase):
             "id": "miruro:wHWR9", "title": "Frieren: Beyond Journey’s End",
             "total_episodes": 28, "sub_episodes": 28, "dub_episodes": 28,
             "anilist_id": "154587", "mal_id": "52991", "extractor": "miruro",
+            "alternate_titles": ["Sousou no Frieren", "葬送のフリーレン"],
         })
         self.assertEqual(items[1]["title"], "Frieren Mini")
         self.assertEqual(items[1]["dub_episodes"], 0)
+
+    def test_romaji_title_matches_miruro_item_in_orchestrator(self):
+        # Titles saved from other sources are usually romaji.
+        from extractors import AnimeExtractor
+        item = parse_search_items(SEARCH)[0]
+        self.assertGreaterEqual(AnimeExtractor._match_score("Sousou no Frieren", item), 0.58)
+        self.assertEqual(parse_search_items(SEARCH)[1]["alternate_titles"], [])
 
     def test_episode_numbers_are_unique_sorted_and_keep_decimals(self):
         self.assertEqual(parse_episode_numbers(WATCH), ["1", "2", "3", "12.5"])

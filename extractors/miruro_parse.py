@@ -245,6 +245,11 @@ def parse_search_items(page: str) -> list[dict]:
                 "anilist_id": _first(ids.get("anilist")),
                 "mal_id": _first(ids.get("mal")),
                 "extractor": "miruro",
+                # Other sources save romaji/native titles; keep them matchable.
+                "alternate_titles": [
+                    value for value in (titles.get("romaji"), titles.get("native"))
+                    if isinstance(value, str) and value and value != title
+                ],
             })
         if results:
             return results
