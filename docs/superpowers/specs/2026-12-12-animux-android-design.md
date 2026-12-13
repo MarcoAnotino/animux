@@ -31,6 +31,8 @@ tiendas.
 
 - Descargas para ver sin conexión.
 - Glyph Matrix (queda como mejora v1.1; ver "Ideas posteriores").
+- Reproductor web de Gogoanime en un WebView (queda para v1.1, tras una
+  revisión de seguridad; v1 muestra un error claro).
 - Pantalla de ajustes completa (v1 solo necesita el modo/idioma por defecto).
 - Diseños específicos para tablet o plegable.
 - Sincronizar historial o biblioteca con la Mac.
@@ -92,10 +94,13 @@ Orden nuevo, en escritorio y en móvil: **Miruro → AniZone → Gogoanime**.
   elige entre ellos.
 - El extractor de Miruro se escribe en el paquete Python compartido, con
   pruebas, y también mejora animux de escritorio.
-- *Decisión del diseñador*: si las tres fuentes fallan salvo el reproductor
-  web de Gogoanime (`ext: "html"`), la app lo abre en un WebView dentro de la
-  app como último recurso, avisando que esa reproducción no usa el proxy ni el
-  buffer.
+- Si las tres fuentes fallan salvo el reproductor web de Gogoanime
+  (`ext: "html"`), v1 muestra el error claro "<fuente>: solo ofrece
+  reproductor web" con reintentar y cambiar de fuente; no reproduce esa
+  página. *Decisión del controlador (revisión final de v1)*: abrirla en un
+  WebView dentro de la app como último recurso, avisando que esa reproducción
+  no usa el proxy ni el buffer, pasa a v1.1, pendiente de una revisión de
+  seguridad de incrustar páginas de proveedores no confiables.
 
 ## Arquitectura (A)
 
@@ -229,6 +234,9 @@ con depuración USB activada.
 - **Glyph Matrix**: progreso del episodio como barra de puntos mientras se
   reproduce; parpadeo al terminar una descarga.
 - Descargas offline, sincronización con la Mac, ajustes completos, ani-skip.
+- **WebView para `ext: "html"`** (v1.1): abrir el reproductor web de Gogoanime
+  como último recurso, solo después de revisar la seguridad de incrustar
+  páginas de proveedores no confiables.
 
 ## Lo que queda al constructor
 
