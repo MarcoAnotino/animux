@@ -29,6 +29,10 @@
 - **Depende de:** aprobación del usuario (cambia paquetes globales fuera del repositorio).
 - **Pruebas:** `pip list` muestra las versiones nuevas; una nueva consulta a OSV no devuelve avisos; la suite de Python sigue verde; se reproduce un episodio con mpv.
 - **Aceptación:** sin avisos conocidos para las versiones instaladas.
+- **Estado (2026-12-13):** hecho en Python 3.13 y 3.12 (`yt-dlp 2026.12.12` y `urllib3 2.8.0`; OSV sin avisos; `pip check` sin conflictos; suite de Python igual que antes: 257 pruebas y solo la falla preexistente de AniDB). Falta:
+  - `brew upgrade yt-dlp` (su copia de urllib3 es la 2.7.0);
+  - las versiones mínimas en el README;
+  - la prueba de reproducción con mpv.
 
 ### P2 — Cadena de suministro
 

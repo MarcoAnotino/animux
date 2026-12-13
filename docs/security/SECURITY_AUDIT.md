@@ -57,7 +57,7 @@ hostil (ver `THREAT_MODEL.md`).
 | SEC-09 | Medium | ExoPlayer y Coil aceptaban `file:`, `content:` y similares; se permitía redirigir de https a http | Corregido |
 | SEC-10 | Medium | Respaldo automático en la nube del historial y la biblioteca (`allowBackup` por defecto) | Corregido |
 | SEC-13 | Medium | Código que leía las cookies de Safari y Chrome del usuario (AnimeFLV) | Corregido (eliminado) |
-| SEC-15 | Medium | Dependencias de escritorio sin fijar; `yt-dlp` y `urllib3` instalados con avisos de seguridad | Abierto (requiere aprobación) |
+| SEC-15 | Medium | Dependencias de escritorio sin fijar; `yt-dlp` y `urllib3` instalados con avisos de seguridad | Mitigado en el equipo; falta el yt-dlp de Homebrew y fijar versiones |
 | SEC-16 | Medium | Cadena de suministro: instalador sin verificación de integridad, pip de Chaquopy sin hashes, sin verificación de dependencias de Gradle, CI mínima | Parcial |
 | SEC-06 | Low | Respuestas de tamaño ilimitado (agotamiento de memoria) | Corregido |
 | SEC-11 | Low | Registros con actividad de visualización y texto de subtítulos | Corregido |
@@ -224,7 +224,7 @@ hostil (ver `THREAT_MODEL.md`).
   - `urllib3 2.7.0`: GHSA-8988-9cw3-xx77 (High), GHSA-vxq7-64xx-v4gw (High) y GHSA-gh4c-6fx4-qh6g (Moderate), corregidos en 2.8.0.
   - Sin CVE conocidos: `cryptography 50.0.0`, `curl_cffi 0.15.0`, `yt-dlp 2026.12.12` (Android) y todas las dependencias de Android (Media3 1.11.1, Coil 3.7.0, OkHttp 4.12.1, Navigation 2.10.2, Activity 1.13.0, Coroutines 1.11.0).
 - **Recomendación:** actualizar `yt-dlp` y `urllib3` en el entorno del usuario y documentar versiones mínimas en el README.
-- **Estado:** Abierto. Actualizar paquetes globales del sistema queda fuera del repositorio y requiere aprobación (plan R-02).
+- **Estado:** Mitigado en el equipo (2026-12-13, con aprobación del usuario). Python 3.13 (el que usa animux) y 3.12 quedaron con `yt-dlp 2026.12.12` y `urllib3 2.8.0`; OSV no devuelve avisos para esas versiones y `pip check` no encuentra conflictos. Pendiente: el yt-dlp de Homebrew (2026.8.19, sin avisos propios) trae su copia de `urllib3 2.7.0`. No es el primero en el PATH, pero hay que actualizarlo con `brew upgrade yt-dlp`. También faltan las versiones mínimas en el README y una prueba de reproducción con mpv tras la actualización (plan R-02).
 
 ### SEC-16 — Cadena de suministro y CI
 - **Categoría OWASP:** Mobile Top 10 M2

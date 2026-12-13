@@ -157,7 +157,7 @@ No hay monitoreo remoto. No se agrega porque contradiría la recolección mínim
 | Riesgo | Por qué queda | Tratamiento |
 |---|---|---|
 | Build debug en el teléfono (SEC-14) | Falta decidir dónde guardar la llave de firma | R-01 |
-| Dependencias de escritorio con avisos (SEC-15) | Actualizar paquetes globales requiere aprobación | R-02 |
+| Dependencias de escritorio con avisos (SEC-15) | Python 3.13 y 3.12 ya actualizados; falta el yt-dlp de Homebrew y fijar versiones mínimas | R-02 |
 | Integridad del instalador y de pip (SEC-16) | Requiere releases con checksums | R-03, R-04 |
 | Nombres DNS que resuelven a IPs privadas (T19) | Comprobarlo exige resolver y fijar la IP (el TOCTOU no se elimina con urllib) | Aceptado: el valor es bajo y el ataque requiere un proveedor malicioso |
 | Decodificadores de video y subtítulos | Superficie inherente a reproducir contenido no confiable | Mantener mpv, FFmpeg y Media3 actualizados |

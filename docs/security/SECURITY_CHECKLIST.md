@@ -100,7 +100,7 @@ Las referencias apuntan a los hallazgos de `SECURITY_AUDIT.md` (SEC-xx), a las t
 | Control | Estado | Evidencia |
 |---|---|---|
 | CVE conocidos (Android) | ✅ | OSV.dev: sin avisos para Media3, Coil, OkHttp 4.12.1, Navigation, Activity, Coroutines y yt-dlp 2026.12.12 |
-| CVE conocidos (entorno de escritorio) | ❌ | yt-dlp 2026.6.9 (GHSA-6v4j-43gg-vj32) y urllib3 2.7.0 (3 avisos) (SEC-15, R-02) |
+| CVE conocidos (entorno de escritorio) | 🟡 | Python 3.13 y 3.12 actualizados a yt-dlp 2026.12.12 y urllib3 2.8.0 (OSV sin avisos). Falta el urllib3 2.7.0 incluido en el yt-dlp de Homebrew (SEC-15, R-02) |
 | Versiones fijadas | 🟡 | Android: todas fijas. Escritorio: sin `requirements.txt` |
 | Integridad (lockfiles, hashes) | 🟡 | Checksum del wrapper y de la distribución de Gradle verificados; sin `verification-metadata.xml`; pip sin hashes (R-04, R-05) |
 | SDK de publicidad o analítica | ✅ | Ninguno |
@@ -200,7 +200,7 @@ Las referencias apuntan a los hallazgos de `SECURITY_AUDIT.md` (SEC-xx), a las t
 | Estado | Controles |
 |---|---|
 | ✅ Cumple | 70 |
-| 🟡 Cumple parcialmente | 25 |
-| ❌ No cumple | 7 |
+| 🟡 Cumple parcialmente | 26 |
+| ❌ No cumple | 6 |
 | ➖ No aplica | 11 |
 | ❔ No verificado | 3 (más 3 filas ✅/🟡 con una parte sin verificar, marcada con ❔ en su evidencia) |
