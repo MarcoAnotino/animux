@@ -95,6 +95,7 @@ No hay backend propio, cuentas, pagos ni telemetría.
    - sin red, ExoPlayer lee solo de ese caché (sin escribir) y el progreso se guarda igual que en línea.
 8. **Respaldo:** Python serializa `library.json` e `history.json`; Kotlin escribe el texto en el documento que eligió el usuario. Al importar, Kotlin limita a 5 MB, Python valida formato y tipos, y escribe de forma atómica tras la confirmación del usuario.
 9. **Metadatos:** la consulta va a AniList por HTTPS. Vuelve la portada (solo https en Android) y la sinopsis, con el HTML quitado y un máximo de 600 caracteres.
+10. **Listas de Inicio (Android):** Python pide a AniList las secciones en emisión, tendencias y próximos estrenos (sin datos del usuario) y, en sub es, la portada de AnimeAV1 o JKAnime. Valida cada campo (SEC-26), guarda el resultado en `cacheDir` por 30 min y Kotlin lo vuelve a validar antes de mostrarlo. Tocar un episodio lo reproduce por la ruta normal (flujos 2–4); tocar un título lo busca en Buscar.
 
 ## 6. Amenazas (STRIDE)
 
@@ -169,7 +170,8 @@ No hay monitoreo remoto. No se agrega porque contradiría la recolección mínim
 | Reproducción release con R8 en los cuatro modos (SEC-14) | Un modo verificado en el teléfono; faltan los otros tres | Prueba manual pendiente |
 | Pérdida de la llave release | Si se pierde, las próximas versiones exigen desinstalar (y exportar la biblioteca antes) | Respaldar `~/.android/animux-release.jks` y su entrada del llavero |
 | Archivo de respaldo exportado | Queda donde el usuario lo guarde, sin cifrar | Aceptado: el usuario decide el destino; el contenido es solo su biblioteca |
-| Descargas: verificación en el teléfono (SEC-25) | Modo avión, pantalla de bloqueo y cancelación pendientes | Task 7 del plan de descargas |
+| Descargas: verificación en el teléfono (SEC-25) | Modo avión y cancelación verificados; falta ver la pantalla de bloqueo | Prueba manual pendiente |
+| Cambio de HTML en la portada de AnimeAV1/JKAnime (SEC-26) | El parser depende del diseño del sitio | Aceptado: la fila se oculta sin error hasta actualizar el parser |
 | Dependencias de escritorio con avisos (SEC-15) | Python 3.13 y 3.12 ya actualizados; falta el yt-dlp de Homebrew y fijar versiones mínimas | R-02 |
 | Integridad del instalador y de pip (SEC-16) | Requiere releases con checksums | R-03, R-04 |
 | Nombres DNS que resuelven a IPs privadas (T19) | Comprobarlo exige resolver y fijar la IP (el TOCTOU no se elimina con urllib) | Aceptado: el valor es bajo y el ataque requiere un proveedor malicioso |

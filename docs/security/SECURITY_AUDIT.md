@@ -65,7 +65,8 @@ hostil (ver `THREAT_MODEL.md`).
 | SEC-17 | Low | El opener de Python sigue redirecciones de https a http | Abierto |
 | SEC-18 | Low | `ep_no` interpolado en expresiones `sed` | Abierto |
 | SEC-19 | Low | Bloques `except: pass` en rutas de respaldo de red | Abierto |
-| SEC-25 | Informational | Descargas sin conexión y respaldo de biblioteca: nueva superficie revisada | Controlado (verificación en el teléfono pendiente) |
+| SEC-25 | Informational | Descargas sin conexión y respaldo de biblioteca: nueva superficie revisada | Controlado (falta ver la pantalla de bloqueo) |
+| SEC-26 | Informational | Inicio con listas en línea (AniList y portadas de AnimeAV1/JKAnime): nueva superficie revisada | Controlado |
 | SEC-20 | Informational | Llave de cliente de mkissa en el script | Aceptado (no es un secreto del usuario) |
 | SEC-21 | Informational | La salida de `ani-skip` se pasa sin comillas a mpv a propósito | Aceptado |
 | SEC-22 | Informational | La caché de subtítulos en Android nunca se poda | Aceptado (Android gestiona `cacheDir`) |
@@ -276,7 +277,22 @@ hostil (ver `THREAT_MODEL.md`).
   - `POST_NOTIFICATIONS`: muestra el progreso y el botón "cancelar". Se pide una sola vez, al poner algo en cola; si se niega, la descarga sigue igual.
   - `ACCESS_NETWORK_STATE`: ya venía de Media3; ahora se declara explícitamente. Distingue Wi-Fi de datos móviles y redacta "sin conexión y sin descarga".
 - **Pruebas:** `DownloadKeyTest`, `DownloadQueueTest`, `DownloadRulesTest`, `DownloadMetaTest`, `DownloadWorkerTest` (incluye URL http, Web Player, 403 y poco espacio), pruebas de descarga en `PlayerViewModelTest`, `EpisodesDownloadsTest`, `LibraryDownloadsTest`, `SettingsViewModelTest` y `BackupTests` (Python).
-- **Estado:** Controlado. ❔ Falta verificar en el teléfono: modo avión, la notificación en la pantalla de bloqueo y la cancelación a mitad de una descarga (Task 7 del plan de descargas).
+- **Estado:** Controlado. Verificado en el teléfono (2026-12-13): modo avión (reproducción, siguiente episodio, progreso) y cancelación a mitad de una descarga, que libera sus bytes. ❔ Falta ver la notificación en la pantalla de bloqueo (se comprobó con `dumpsys` que es `PRIVATE` con versión pública).
+
+### SEC-26 — Listas de Inicio: últimos episodios, en emisión, tendencias y próximos estrenos (revisión de nueva superficie)
+- **Categoría OWASP:** MASVS-NETWORK-1, MASVS-CODE-4, MASVS-PRIVACY-1
+- **Qué se agregó (Android):** Inicio muestra los últimos episodios (portada de AnimeAV1, o de JKAnime si falla; solo en sub es) y tres listas de AniList.
+- **Amenazas consideradas y controles:**
+  - **Contenido malicioso de la página o de AniList:** `extractors/home_feed.py` acepta solo slugs `[a-z0-9-]{1,120}`, episodios `\d{1,5}`, títulos sin HTML ni caracteres de control (máximo 120) e imágenes `https`; descarta lo demás y nunca lanza por un dato mal formado. Kotlin (`Json.homeFeed`) vuelve a exigir el id con el prefijo exacto de AnimeAV1 o JKAnime, el episodio numérico, la imagen `https` (`isHttpsUrl`), días y meses de una lista fija, y máximo 12 elementos por sección.
+  - **Contenido para adultos:** la consulta de AniList lleva `isAdult: false` en sus tres secciones.
+  - **Red y tamaño:** todo pasa por `safe_urlopen` con `read_limited` (3 MB por portada, 2 MB para AniList) y timeout de 15 s.
+  - **Disponibilidad:** cada sección falla sola; sin red se usa una caché de hasta 24 h o se ocultan las secciones. "continuar" e "historial" se cargan antes de las listas, porque el puente de Python atiende una llamada a la vez.
+  - **Privacidad:** las peticiones no llevan datos del usuario (solo la fecha de hoy para próximos estrenos). Los registros solo nombran la clase del error, sin URLs ni títulos.
+  - **Caché:** `home_feed_<idioma>_<sub|dub>.json` en `cacheDir` (privado), escrito de forma atómica; un archivo corrupto o viejo se ignora.
+- **Hosts nuevos solo para imágenes:** `cdn.animeav1.com` y `cdn.jkdesa.com` (Coil, solo https). Los de datos ya estaban en uso.
+- **Residual:** si un sitio cambia su HTML, la fila de últimos episodios desaparece hasta actualizar el parser; el usuario no ve un error.
+- **Pruebas:** `tests/test_home_feed.py` (10), `HomeFeedTests` en `tests/test_mobile_api.py` (10), `HomeFeedJsonTest` (8), `HomeViewModelTest` (+8), `SearchViewModelTest.presearchRunsOnceAndSkipsBlank`.
+- **Severidad:** Informational · **Estado:** Controlado
 
 ### SEC-15 — Dependencias de escritorio sin fijar y vulnerables en el equipo
 - **Categoría OWASP:** MASVS-CODE-3 / Mobile Top 10 M2 (cadena de suministro)

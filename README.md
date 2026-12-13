@@ -681,6 +681,15 @@ adb install -r <printed path>
 
 Without the key's environment variables, Gradle refuses to build a release instead of signing it with the debug key. Keep a backup of the keystore and its Keychain entry. If you lose them, the next version will not install over the current one.
 
+### Inicio
+
+Below "continuar", Inicio shows what is new:
+
+- **últimos episodios** (sub es only): the episodes that just came out on AnimeAV1 (JKAnime if it fails), marked "nuevo" when they are from today. Tap one to play it.
+- **en emisión**, **tendencias** and **próximos estrenos**, from AniList. Tap a title to search it in Buscar.
+
+The lists are kept for 30 minutes. Offline, the last ones (up to a day old) are shown, or the sections are hidden. "continuar" and "historial" never wait for them.
+
 ### Offline downloads
 
 Long-press an episode in Episodios to download it, or use "↓ descargar" for the whole series ("todos") or only the episodes you haven't watched ("sin ver"). Downloaded episodes play without a network, from Episodios or from Biblioteca › descargas. Next and previous then move through the downloaded episodes.
