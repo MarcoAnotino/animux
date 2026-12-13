@@ -49,7 +49,7 @@ private class PlayerBackend : FakeBackend() {
     var proxyDelayMs = 0L
     var subtitleReply: Reply<SubtitleFile> = Reply.Ok(SubtitleFile("/cache/sub-1.ass", "text/x-ssa"))
     val progressCalls = mutableListOf<Triple<String, Double, Double>>()
-    val progressTotals = mutableListOf<Int?>()
+    val progressTotals = mutableListOf<String?>()
     var proxyFails: (url: String) -> Boolean = { false }
 
     override suspend fun episode(id: String, number: String, mode: Mode, title: String, source: String, server: String): Reply<Stream> {
@@ -75,7 +75,7 @@ private class PlayerBackend : FakeBackend() {
     override suspend fun proxyStop(): Reply<Unit> { log += "proxyStop"; return Reply.Ok(Unit) }
 
     override suspend fun progress(
-        id: String, title: String, mode: Mode, episode: String, positionS: Double, durationS: Double, total: Int?,
+        id: String, title: String, mode: Mode, episode: String, positionS: Double, durationS: Double, total: String?,
     ): Reply<ProgressResult> {
         progressCalls += Triple(episode, positionS, durationS)
         progressTotals += total
@@ -345,7 +345,27 @@ class PlayerViewModelTest {
         vm2.openEp("1"); advanceUntilIdle()
         engine.emit(EngineEvent.Ready); advanceUntilIdle()
         vm2.onPosition(100.0, 1400.0); advanceUntilIdle()
-        assertEquals(3, backend.progressTotals.last())
+        assertEquals("3", backend.progressTotals.last())
+    }
+
+    @Test fun progressSendsLastEpisodeNumberFromTheFreshListOverTheStoredTotal() = runTest {
+        // Stored total 5 is stale (airing show); the list now ends at 13 with a 12.5 special (count 14).
+        backend.libraryReply = { Reply.Ok(listOf(entry("a1", total = 5))) }
+        backend.episodesReply = { _, _, _ -> Reply.Ok((1..12).map { it.toString() } + listOf("12.5", "13")) }
+        val vm = vm()
+        vm.openEp("7"); advanceUntilIdle()
+        engine.emit(EngineEvent.Ready); advanceUntilIdle()
+        vm.onPosition(100.0, 1400.0); advanceUntilIdle()
+        assertEquals("13", backend.progressTotals.last())
+    }
+
+    @Test fun progressBeforeTheListLoadsLeavesTheStoredTotalAlone() = runTest {
+        backend.libraryReply = { Reply.Ok(listOf(entry("a1", total = 5))) }
+        val vm = vm()
+        vm.openEp("1"); advanceUntilIdle()
+        // Not READY yet, so the list was never requested: null lets Python keep the stored total.
+        vm.onPosition(10.0, 1400.0); advanceUntilIdle()
+        assertNull(backend.progressTotals.last())
     }
 
     @Test fun dubStartsWithSubtitlesOffSubStartsWithThemOn() = runTest {

@@ -27,13 +27,13 @@ interface AnimuxBackend {
     suspend fun proxyStart(url: String, referer: String, origin: String): Reply<String>
     suspend fun proxyStop(): Reply<Unit>
     suspend fun library(view: String = "all"): Reply<List<LibraryEntry>>
-    suspend fun libraryUpsert(id: String, title: String, mode: Mode, total: Int?): Reply<LibraryEntry>
+    suspend fun libraryUpsert(id: String, title: String, mode: Mode, total: String?): Reply<LibraryEntry>
     suspend fun libraryStatus(id: String, status: String): Reply<LibraryEntry>
     suspend fun libraryFavorite(id: String, favorite: Boolean): Reply<LibraryEntry>
     suspend fun libraryRemove(id: String): Reply<Unit>
     suspend fun progress(
         id: String, title: String, mode: Mode, episode: String,
-        positionS: Double, durationS: Double, total: Int?,
+        positionS: Double, durationS: Double, total: String?,
     ): Reply<ProgressResult>
     suspend fun history(limit: Int = 20): Reply<List<HistoryItem>>
 }
@@ -87,7 +87,7 @@ class PythonBridge(context: Context) : AnimuxBackend {
 
     override suspend fun library(view: String) = call(Json::library, "library", view)
 
-    override suspend fun libraryUpsert(id: String, title: String, mode: Mode, total: Int?) =
+    override suspend fun libraryUpsert(id: String, title: String, mode: Mode, total: String?) =
         call(Json::entry, "library_upsert", id, title, mode.lang, mode.libraryMode, total)
 
     override suspend fun libraryStatus(id: String, status: String) =
@@ -100,7 +100,7 @@ class PythonBridge(context: Context) : AnimuxBackend {
 
     override suspend fun progress(
         id: String, title: String, mode: Mode, episode: String,
-        positionS: Double, durationS: Double, total: Int?,
+        positionS: Double, durationS: Double, total: String?,
     ) = call(Json::progress, "progress", id, title, mode.lang, mode.libraryMode, episode, positionS, durationS, total)
 
     override suspend fun history(limit: Int) = call(Json::history, "history", limit)

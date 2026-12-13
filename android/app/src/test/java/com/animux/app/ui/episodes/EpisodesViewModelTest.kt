@@ -86,6 +86,14 @@ class EpisodesViewModelTest {
         assertEquals("watch_later", vm.state.value.entry?.status)
     }
 
+    @Test fun upsertSendsLastEpisodeNumberNotCount() = runTest {
+        val b = FakeBackend()
+        b.episodesReply = { _, _, _ -> Reply.Ok((1..12).map { it.toString() } + listOf("12.5", "13")) }
+        val vm = vm(b); advanceUntilIdle()
+        vm.watchLater(); advanceUntilIdle()
+        assertEquals("upsert:a1:13", b.calls.first())
+    }
+
     @Test fun watchLaterSkipsUpsertWhenInLibrary() = runTest {
         val b = FakeBackend()
         b.libraryReply = { Reply.Ok(listOf(entry("a1"))) }

@@ -7,6 +7,7 @@ import com.animux.app.data.Reply
 import com.animux.app.data.ServerOption
 import com.animux.app.data.Stream
 import com.animux.app.data.SubtitleFile
+import com.animux.app.data.libraryTotal
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -124,7 +125,6 @@ class PlayerViewModel(
     private var preload: Preload? = null
     private var numbers: List<String>? = null
     private var numbersFor: Pair<String, Mode>? = null
-    private var total: Int? = null
     private var stopped = false
     /** Where to reopen after onStop, retry or a server change. */
     private var resumeAtS: Double? = null
@@ -267,7 +267,6 @@ class PlayerViewModel(
     private suspend fun savedStart(t: Target): Double = when (val r = backend.library("all")) {
         is Reply.Ok -> {
             val entry = r.value.firstOrNull { it.id == t.id }
-            entry?.totalEpisodes?.takeIf { it > 0 }?.let { total = it }
             val resume = entry?.resume?.takeIf {
                 it.episode == t.episode && t.episode !in entry.watchedEpisodes &&
                     !(it.durationS > 0 && it.positionS >= WATCHED_FRACTION * it.durationS)
@@ -368,11 +367,12 @@ class PlayerViewModel(
         if (t == target) resumeAtS = positionS
         // Unknown duration: send 0 so Python never takes a 90 % decision on it.
         val duration = if (durationS.isFinite() && durationS > 0) durationS else 0.0
-        // null = unknown: Python then keeps whatever total the entry has instead of writing 0.
-        val count = total ?: numbers?.takeIf { numbersFor == t.id to t.mode }?.size?.takeIf { it > 0 }
+        // The fresh list wins over the stored total (an airing show grows); null = list not loaded
+        // yet, and Python then keeps whatever total the entry has.
+        val total = numbers?.takeIf { numbersFor == t.id to t.mode }?.let(::libraryTotal)
         cleanup.launch {
             writes.withLock {
-                when (val r = backend.progress(t.id, t.title, t.mode, t.episode, positionS, duration, count)) {
+                when (val r = backend.progress(t.id, t.title, t.mode, t.episode, positionS, duration, total)) {
                     is Reply.Ok -> if (r.value.watched) {
                         val now = target
                         if (now?.id == t.id && now.episode == t.episode && !_state.value.watched) {

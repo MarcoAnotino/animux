@@ -267,6 +267,14 @@ class FacadeV1Tests(unittest.TestCase):
         entry = self.progress("12.5", 995.0, 1000.0, total=None)["entry"]
         self.assertEqual(entry["watched_episodes"], ["12", "12.5"])
 
+    def test_string_total_from_the_app_matches_the_desktop(self):
+        # The app sends the desktop's total verbatim as text: "13" for [1..12, 12.5, 13].
+        self.progress("12.5", 10.0, 1000.0, total="5")
+        entry = self.progress("13", 990.0, 1000.0, total="13")["entry"]
+        self.assertEqual(entry["total_episodes"], 13)
+        self.assertEqual(entry["status"], "completed")
+        self.assertEqual(self.call("library_upsert", "b", "B", "en", "sub", "12.5")["entry"]["total_episodes"], 12.5)
+
     def test_unknown_keys_survive_writes(self):
         self.call("library_upsert", "a", "Title", "en", "sub", 12)
         data = self.library_json()

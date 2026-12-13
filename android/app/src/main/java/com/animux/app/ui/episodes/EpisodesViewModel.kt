@@ -7,6 +7,7 @@ import com.animux.app.data.Mode
 import com.animux.app.data.Reply
 import com.animux.app.data.ServerOption
 import com.animux.app.data.SourceOption
+import com.animux.app.data.libraryTotal
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -180,7 +181,7 @@ class EpisodesViewModel(
         scope.launch { actions.withLock {
             var entry = _state.value.entry
             if (entry == null) {
-                when (val up = backend.libraryUpsert(id, title, mode, numbers.size.takeIf { it > 0 })) {
+                when (val up = backend.libraryUpsert(id, title, mode, libraryTotal(numbers))) {
                     is Reply.Ok -> entry = up.value
                     is Reply.Err -> { _state.update { it.copy(actionError = up.message) }; return@withLock }
                 }
