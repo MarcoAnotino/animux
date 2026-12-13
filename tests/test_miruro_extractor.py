@@ -19,15 +19,15 @@ class MiruroExtractorTests(unittest.TestCase):
         self.watch_page = WATCH
         self.failing = set()
 
-        def request_text(url, data=None, headers=None, referer=None):
-            self.requests.append((url, headers or {}))
+        def fetch_page(url):
+            self.requests.append((url, {}))
             if "/search?" in url:
                 return SEARCH
             if "/watch/" in url:
                 return self.watch_page
             return ""
 
-        self.extractor._request_text = request_text
+        self.extractor._fetch_page = fetch_page
         self.extractor._playlist_ok = lambda server: server.name not in self.failing
 
     def test_no_dub_fixture_really_lacks_dub(self):
@@ -104,7 +104,7 @@ class MiruroExtractorTests(unittest.TestCase):
         self.assertIn("ningún servidor", str(ctx.exception))
 
     def test_cloudflare_page_raises_clear_error(self):
-        self.extractor._request_text = lambda *a, **k: "<title>Just a moment...</title>"
+        self.extractor._fetch_page = lambda url: "<title>Just a moment...</title>"
         with self.assertRaises(RuntimeError) as ctx:
             self.extractor.get_episode("miruro:wHWR9", "1")
         self.assertIn("Cloudflare", str(ctx.exception))

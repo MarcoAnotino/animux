@@ -36,6 +36,7 @@ def probe_stream(
     url,
     referer="",
     *,
+    origin="",
     max_bytes=262_144,
     timeout=4.0,
     opener=None,
@@ -50,7 +51,7 @@ def probe_stream(
     if _looks_like_hls(url) and opener is None:
         started = clock()
         measured = probe_hls_throughput(
-            url, referer, max_bytes=max_bytes, timeout=timeout
+            url, referer, origin=origin, max_bytes=max_bytes, timeout=timeout
         )
         if not measured.ok:
             return ProbeResult(candidate_id, False, status="error")
@@ -144,6 +145,7 @@ def choose_stable_stream(
             item.get("candidate_id", ""),
             item["url"],
             item.get("referer", ""),
+            origin=item.get("origin", ""),
             max_bytes=max_bytes,
             timeout=timeout,
             cancel_event=cancel_event,

@@ -27,6 +27,8 @@ _IDENT = re.compile(r"[A-Za-z_$][\w$]*")
 _NUMBER = re.compile(r"-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
 _KEYWORDS = {"true": True, "false": False, "null": None, "undefined": None}
 _ENGLISH = {"en", "eng", "english"}
+# Origin reaches player command lines: only plain host[:port] values pass.
+_ORIGIN_HOST = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::\d{1,5})?\Z")
 
 
 @dataclass(frozen=True)
@@ -48,8 +50,11 @@ class _Ref(dict):
 
 def normalize_origin(value: str) -> str:
     """Return ``scheme://host`` for an Origin header value, or ``""``."""
-    parts = urllib.parse.urlsplit((value or "").strip())
-    if parts.scheme and parts.netloc:
+    value = (value or "").strip()
+    if any(ch.isspace() for ch in value):
+        return ""
+    parts = urllib.parse.urlsplit(value)
+    if parts.scheme in ("http", "https") and _ORIGIN_HOST.match(parts.netloc):
         return f"{parts.scheme}://{parts.netloc}"
     return ""
 

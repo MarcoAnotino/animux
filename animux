@@ -1651,6 +1651,8 @@ animux_hls_prefetch_eligible() {
     [ "${ANIMUX_HLS_PREFETCH:-${ANI_CLI_HLS_PREFETCH:-1}}" = "1" ] || return 1
     case "$player_function" in
         mpv* | */mpv | */mpv\ * | *IINA.app* | *iina*) ;;
+        # VLC cannot send an Origin header; the local proxy sends it instead.
+        vlc*) [ -n "${provider_origin:-}" ] || return 1 ;;
         *) return 1 ;;
     esac
     case "${episode%%\?*}" in
@@ -4241,14 +4243,14 @@ download() {
     case $1 in
         *m3u8*)
             if command -v "yt-dlp" >/dev/null; then
-                yt-dlp --referer "$m3u8_refr" "$1" --no-skip-unavailable-fragments --fragment-retries infinite -N 16 -o "$download_dir/$2.mp4"
+                yt-dlp --referer "${m3u8_refr:-${refr_flag#--referrer=}}" ${provider_origin:+--add-header "Origin:$provider_origin"} "$1" --no-skip-unavailable-fragments --fragment-retries infinite -N 16 -o "$download_dir/$2.mp4"
             else
-                ffmpeg -extension_picky 0 -referer "$m3u8_refr" -loglevel error -stats -i "$1" -c copy "$download_dir/$2.mp4"
+                ffmpeg -extension_picky 0 -referer "${m3u8_refr:-${refr_flag#--referrer=}}" ${provider_origin:+-headers "Origin: $provider_origin"} -loglevel error -stats -i "$1" -c copy "$download_dir/$2.mp4"
             fi
             ;;
         *)
             # shellcheck disable=SC2086
-            aria2c --referer="${refr_flag#--referrer=}" --enable-rpc=false --check-certificate=false --continue $iSH_DownFix --summary-interval=0 -x 16 -s 16 "$1" --dir="$download_dir" -o "$2.mp4" --download-result=hide
+            aria2c --referer="${refr_flag#--referrer=}" ${provider_origin:+--header="Origin: $provider_origin"} --enable-rpc=false --check-certificate=false --continue $iSH_DownFix --summary-interval=0 -x 16 -s 16 "$1" --dir="$download_dir" -o "$2.mp4" --download-result=hide
             ;;
     esac
 }
@@ -4409,7 +4411,7 @@ play_episode() {
 
     _animux_play_url="$episode"
     case "$player_function" in
-        mpv* | *iina*) animux_prepare_play_url ;;
+        mpv* | *iina* | vlc* | flatpak_mpv | *yncpla*) animux_prepare_play_url ;;
     esac
 
     # shellcheck disable=SC2086
@@ -4435,7 +4437,7 @@ play_episode() {
                 [ "$exit_after_play" = 1 ] && [ -z "$range" ] && exit "$mpv_exitcode"
             fi
             ;;
-        android_mpv) "$player_function" "$episode" "${allanime_title}Episode ${ep_no}" "--tls-verify=no $refr_flag" 2>&1 & ;;
+        android_mpv) "$player_function" "$episode" "${allanime_title}Episode ${ep_no}" "--tls-verify=no $refr_flag${provider_origin:+ --http-header-fields=Origin:$provider_origin}" 2>&1 & ;;
         android_vlc) nohup am start --user 0 -a android.intent.action.VIEW -d "$episode" -n org.videolan.vlc/org.videolan.vlc.gui.video.VideoPlayerActivity -e "title" "${allanime_title}Episode ${ep_no}" >/dev/null 2>&1 & ;;
         *iina*)
             [ -n "$refr_flag" ] && refr_flag="--mpv-${refr_flag#--}"
@@ -4446,9 +4448,9 @@ play_episode() {
                 nohup $player_function --no-stdin $stream_player_options --mpv-tls-verify=no --keep-running --mpv-force-media-title="${allanime_title}Episode ${ep_no}" $_animux_iina_audio_flag $_animux_iina_subtitle_flag ${provider_origin:+--mpv-http-header-fields=Origin:$provider_origin} $refr_flag "$_animux_play_url" >/dev/null 2>&1 &
             fi
             ;;
-        flatpak_mpv) flatpak run io.mpv.Mpv --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$episode" $refr_flag >/dev/null 2>&1 & ;;
-        vlc*) nohup $player_function --http-referrer="${refr_flag#--referrer=}" --play-and-exit --meta-title="${allanime_title}Episode ${ep_no}" "$episode" >/dev/null 2>&1 & ;;
-        *yncpla*) nohup $player_function "$episode" -- --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" $refr_flag >/dev/null 2>&1 & ;;
+        flatpak_mpv) flatpak run io.mpv.Mpv --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" ${provider_origin:+--http-header-fields=Origin:$provider_origin} "$_animux_play_url" $refr_flag >/dev/null 2>&1 & ;;
+        vlc*) nohup $player_function --http-referrer="${refr_flag#--referrer=}" --play-and-exit --meta-title="${allanime_title}Episode ${ep_no}" "$_animux_play_url" >/dev/null 2>&1 & ;;
+        *yncpla*) nohup $player_function "$_animux_play_url" -- --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" ${provider_origin:+--http-header-fields=Origin:$provider_origin} $refr_flag >/dev/null 2>&1 & ;;
         download) "$player_function" "$episode" "${allanime_title}Episode ${ep_no}" || playback_succeeded=0 ;;
         catt) nohup catt cast "$episode" >/dev/null 2>&1 & ;;
         iSH)
@@ -4543,6 +4545,7 @@ snapshot_stream_state() {
     _animux_saved_links="${links:-}"
     _animux_saved_refr_flag="${refr_flag:-}"
     _animux_saved_provider_referrer="${provider_referrer:-}"
+    _animux_saved_provider_origin="${provider_origin:-}"
     _animux_saved_provider_ext="${provider_ext:-}"
     _animux_saved_provider_protocol="${provider_protocol:-}"
     _animux_saved_provider_extractor="${provider_extractor:-}"
@@ -4578,6 +4581,7 @@ restore_stream_state() {
     links="$_animux_saved_links"
     refr_flag="$_animux_saved_refr_flag"
     provider_referrer="$_animux_saved_provider_referrer"
+    provider_origin="$_animux_saved_provider_origin"
     provider_ext="$_animux_saved_provider_ext"
     provider_protocol="$_animux_saved_provider_protocol"
     provider_extractor="$_animux_saved_provider_extractor"

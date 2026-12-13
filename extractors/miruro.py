@@ -10,6 +10,7 @@ must run unchanged on Android (Chaquopy).
 from __future__ import annotations
 
 import re
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -36,10 +37,28 @@ class MiruroExtractor(BaseAnimeExtractor):
 
     # -- pages -------------------------------------------------------------
 
+    def _fetch_page(self, url):
+        request = urllib.request.Request(
+            url, headers={"User-Agent": self.user_agent, "Accept": "text/html"}
+        )
+        try:
+            with self.opener.open(request, timeout=self.request_timeout) as response:
+                return response.read().decode("utf-8", errors="ignore")
+        except urllib.error.HTTPError as exc:
+            # Cloudflare challenges arrive as 403/503 with an HTML body.
+            body = exc.read().decode("utf-8", errors="ignore") if exc.fp else ""
+            if is_cloudflare_challenge(body):
+                return body
+            raise RuntimeError(f"Miruro no respondió (HTTP {exc.code}).") from exc
+        except Exception as exc:
+            raise RuntimeError(f"Miruro no respondió: {exc}") from exc
+
     def _page(self, url):
-        page = self._request_text(url, headers={"Accept": "text/html"})
+        page = self._fetch_page(url)
         if is_cloudflare_challenge(page):
             raise RuntimeError("Miruro bloqueó la petición (Cloudflare).")
+        if not page.strip():
+            raise RuntimeError("Miruro no respondió (página vacía).")
         return page
 
     def _watch_url(self, miruro_id, episode):
