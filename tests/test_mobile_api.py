@@ -1,9 +1,11 @@
 import importlib.machinery
 import importlib.util
 import json
+import os
 import pathlib
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -21,6 +23,10 @@ if "animux_library" not in sys.modules:
 import mobile_api  # noqa: E402
 from extractors import SourceCandidate  # noqa: E402
 from extractors.base import ServerCandidate  # noqa: E402
+try:
+    from tests.test_home_feed import AV1, JK  # noqa: E402
+except ImportError:  # run by `unittest discover -s tests`
+    from test_home_feed import AV1, JK  # noqa: E402
 
 
 class FakeExtractor:
@@ -402,3 +408,103 @@ class BackupTests(unittest.TestCase):
                 self.assertFalse(reply["ok"], reply)
                 after = {name: (self.dir / name).read_bytes() for name in before}
                 self.assertEqual(after, before)
+
+
+class HomeFeedTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = pathlib.Path(self.tmp.name)
+        mobile_api.configure(str(self.dir), str(self.dir))
+
+    def call(self, *args):
+        return json.loads(mobile_api.home_feed(*args))
+
+    def test_home_feed_fetches_and_caches(self):
+        feed = {"latest": [{"id": "animeav1:https://animeav1.com/media/a", "title": "A",
+                            "episode": "1", "image": "", "fresh": True}],
+                "airing": [], "trending": [], "upcoming": []}
+        with mock.patch.object(mobile_api, "_fetch_home", return_value=feed) as fetch:
+            first = self.call("es", False)
+            second = self.call("es", False)
+        self.assertEqual(fetch.call_count, 1)
+        self.assertTrue(first["ok"])
+        self.assertEqual(first["latest"][0]["title"], "A")
+        self.assertFalse(second["stale"])
+        self.assertEqual(second["latest"], first["latest"])
+
+    def test_home_feed_refetches_after_30_min_and_serves_stale_when_offline(self):
+        feed = {"latest": [], "airing": [{"title": "K", "image": "", "next_episode": "2",
+                                          "next_weekday": "jue"}], "trending": [], "upcoming": []}
+        with mock.patch.object(mobile_api, "_fetch_home", return_value=feed):
+            self.call("es", True)
+        old = time.time() - 3600
+        os.utime(mobile_api._home_cache_path("es", True), (old, old))
+        with mock.patch.object(mobile_api, "_fetch_home", side_effect=OSError("offline")) as fetch:
+            reply = self.call("es", True)
+        fetch.assert_called_once()
+        self.assertTrue(reply["ok"])
+        self.assertTrue(reply["stale"])
+        self.assertEqual(reply["airing"][0]["title"], "K")
+
+    def test_home_feed_offline_without_cache_is_empty_not_error(self):
+        with mock.patch.object(mobile_api, "_fetch_home", side_effect=OSError("offline")):
+            reply = self.call("en", False)
+        self.assertTrue(reply["ok"])
+        self.assertEqual((reply["latest"], reply["airing"], reply["trending"], reply["upcoming"]),
+                         ([], [], [], []))
+
+    def test_home_feed_cache_older_than_a_day_is_ignored(self):
+        feed = {"latest": [], "airing": [], "upcoming": [],
+                "trending": [{"title": "T", "image": "", "status": "terminado"}]}
+        with mock.patch.object(mobile_api, "_fetch_home", return_value=feed):
+            self.call("en", True)
+        old = time.time() - 2 * 86400
+        os.utime(mobile_api._home_cache_path("en", True), (old, old))
+        with mock.patch.object(mobile_api, "_fetch_home", side_effect=OSError("offline")):
+            reply = self.call("en", True)
+        self.assertEqual(reply["trending"], [])
+
+    def test_home_feed_corrupt_cache_is_ignored(self):
+        mobile_api._home_cache_path("es", False).write_text("{no json")
+        with mock.patch.object(mobile_api, "_fetch_home", side_effect=OSError("offline")):
+            reply = self.call("es", False)
+        self.assertTrue(reply["ok"])
+        self.assertEqual(reply["latest"], [])
+
+    def test_home_feed_rejects_unknown_language(self):
+        self.assertFalse(self.call("fr", False)["ok"])
+
+    def test_fetch_home_latest_only_for_sub_es_and_sections_fail_alone(self):
+        with mock.patch.object(mobile_api, "_post_json", side_effect=OSError("429")), \
+                mock.patch.object(mobile_api, "_get_text", return_value=AV1):
+            feed = mobile_api._fetch_home("es", False)
+        self.assertEqual(len(feed["latest"]), 2)
+        self.assertEqual(feed["airing"], [])
+        with mock.patch.object(mobile_api, "_post_json", return_value={"data": {}}), \
+                mock.patch.object(mobile_api, "_get_text") as get:
+            mobile_api._fetch_home("es", True)
+            mobile_api._fetch_home("en", False)
+        get.assert_not_called()
+
+    def test_fetch_home_falls_back_to_jkanime(self):
+        pages = {"https://animeav1.com/": "<html></html>", "https://jkanime.net/": JK}
+        with mock.patch.object(mobile_api, "_post_json", return_value={"data": {}}), \
+                mock.patch.object(mobile_api, "_get_text", side_effect=lambda u: pages[u]):
+            feed = mobile_api._fetch_home("es", False)
+        self.assertTrue(feed["latest"][0]["id"].startswith("jkanime:"))
+
+    def test_fetch_home_raises_when_everything_failed(self):
+        with mock.patch.object(mobile_api, "_post_json", side_effect=OSError("down")), \
+                mock.patch.object(mobile_api, "_get_text", side_effect=OSError("down")):
+            with self.assertRaises(OSError):
+                mobile_api._fetch_home("es", False)
+
+    def test_home_feed_still_answers_when_cache_cannot_be_written(self):
+        feed = {"latest": [], "airing": [], "upcoming": [],
+                "trending": [{"title": "T", "image": "", "status": "terminado"}]}
+        with mock.patch.object(mobile_api, "_fetch_home", return_value=feed), \
+                mock.patch.object(pathlib.Path, "write_text", side_effect=OSError("disk full")):
+            reply = self.call("en", False)
+        self.assertTrue(reply["ok"], reply)
+        self.assertEqual(reply["trending"][0]["title"], "T")

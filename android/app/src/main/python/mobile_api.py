@@ -13,11 +13,14 @@ import os
 import re
 import tempfile
 import threading
+import time
 import urllib.request
+from datetime import date
 from pathlib import Path
 
 from extractors import AnimeExtractor
 from extractors.hls_proxy import HlsPrefetchProxy
+from extractors import home_feed as _home
 from extractors.safety import (
     is_safe_http_url,
     is_safe_origin,
@@ -230,6 +233,91 @@ def details(title):
     except Exception as exc:
         return _error(exc)
 
+
+
+# Home screen lists (see extractors/home_feed.py). Fresh for 30 min; offline, a list
+# up to a day old is better than an empty screen.
+_HOME_FRESH_S = 1800
+_HOME_STALE_S = 86400
+_HOME_SECTIONS = ("latest", "airing", "trending", "upcoming")
+_HOME_LATEST_PAGES = (
+    ("https://animeav1.com/", _home.parse_animeav1_latest),
+    ("https://jkanime.net/", _home.parse_jkanime_latest),
+)
+
+
+def _get_text(url):
+    request = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
+    with safe_urlopen(request, timeout=15) as response:
+        return read_limited(response, 3 * 1024 * 1024).decode("utf-8", "replace")
+
+
+def _home_cache_path(lang, dub):
+    return Path(_cache_dir) / f"home_feed_{lang}_{'dub' if dub else 'sub'}.json"
+
+
+def _fetch_home(lang, dub):
+    """Each part fails alone; raises only when nothing at all could be fetched."""
+    feed = {name: [] for name in _HOME_SECTIONS}
+    reached = False
+    try:
+        payload = _post_json(_ANILIST_URL, {
+            "query": _home.ANILIST_HOME_QUERY,
+            "variables": _home.anilist_variables(date.today()),
+        })
+        feed.update(_home.parse_anilist_home(payload, time.time()))
+        reached = True
+    except Exception as exc:
+        print(f"[home] AniList: {type(exc).__name__}")
+    if lang == "es" and not dub:
+        for url, parse in _HOME_LATEST_PAGES:
+            try:
+                feed["latest"] = parse(_get_text(url))
+                reached = True
+            except Exception as exc:
+                print(f"[home] latest page: {type(exc).__name__}")
+            if feed["latest"]:
+                break
+    if not reached:
+        raise OSError("home feed unavailable")
+    return feed
+
+
+def _read_home_cache(path, max_age):
+    try:
+        if time.time() - path.stat().st_mtime > max_age:
+            return None
+        cached = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(cached, dict) or not all(isinstance(cached.get(n), list) for n in _HOME_SECTIONS):
+        return None
+    return {name: cached[name] for name in _HOME_SECTIONS}
+
+
+def home_feed(lang, dub):
+    try:
+        lang, dub = _text(lang), bool(dub)
+        if lang not in ("es", "en"):
+            raise ValueError("idioma no soportado")
+        path = _home_cache_path(lang, dub)
+        cached = _read_home_cache(path, _HOME_FRESH_S)
+        if cached is not None:
+            return _ok(stale=False, **cached)
+        try:
+            feed = _fetch_home(lang, dub)
+        except OSError:
+            stale = _read_home_cache(path, _HOME_STALE_S) or {name: [] for name in _HOME_SECTIONS}
+            return _ok(stale=True, **stale)
+        try:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(feed, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, path)
+        except OSError as exc:
+            print(f"[home] cache write: {type(exc).__name__}")
+        return _ok(stale=False, **feed)
+    except Exception as exc:
+        return _error(exc)
 
 def _library_path():
     return Path(_files_dir) / "library.json"
