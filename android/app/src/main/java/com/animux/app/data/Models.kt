@@ -50,6 +50,9 @@ data class SubtitleFile(val path: String, val mime: String)
 
 data class ProgressResult(val entry: LibraryEntry, val watched: Boolean)
 
+/** What a library backup import wrote: series in the library and shows in the history. */
+data class BackupCounts(val library: Int, val history: Int)
+
 sealed interface Reply<out T> {
     data class Ok<out T>(val value: T) : Reply<T>
     data class Err(val message: String) : Reply<Nothing>

@@ -76,4 +76,11 @@ class JsonTest {
         assertEquals(1400.0, entry.resume!!.durationS, 0.0)
         assertEquals(listOf("5.5"), entry.watchedEpisodes)
     }
+
+    @Test
+    fun decodesBackupReplies() {
+        assertEquals("{}", (Json.backupText("""{"ok":true,"text":"{}"}""") as Reply.Ok).value)
+        assertEquals(BackupCounts(3, 5), (Json.backupCounts("""{"ok":true,"library":3,"history":5}""") as Reply.Ok).value)
+        assertEquals("respaldo inválido", (Json.backupCounts("""{"ok":false,"error":"respaldo inválido"}""") as Reply.Err).message)
+    }
 }

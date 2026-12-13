@@ -51,6 +51,12 @@ object Json {
 
     fun unit(raw: String): Reply<Unit> = decode(raw) { }
 
+    fun backupText(raw: String): Reply<String> = decode(raw) { it.str("text") }
+
+    fun backupCounts(raw: String): Reply<BackupCounts> = decode(raw) { root ->
+        BackupCounts(root.intOr("library", 0), root.intOr("history", 0))
+    }
+
     fun library(raw: String): Reply<List<LibraryEntry>> = decode(raw) { root ->
         root.objects("entries").map(::entry)
     }

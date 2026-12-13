@@ -1,8 +1,11 @@
 package com.animux.app.ui.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,11 +37,29 @@ import com.animux.app.ui.theme.TextMuted
 import com.animux.app.ui.theme.TextPrimary
 import com.animux.app.ui.theme.TextSecondary
 import com.animux.app.ui.theme.Yellow
+import java.io.IOException
+import java.io.InputStream
+import java.time.LocalDate
 
 @Composable
-fun SettingsScreen(settings: Settings) {
+fun SettingsScreen(settings: Settings, vm: SettingsViewModel) {
     val mode by settings.mode.collectAsStateWithLifecycle()
+    val ui by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) vm.export { text ->
+            val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("no se pudo abrir el archivo")
+            out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { readCapped(it, SettingsViewModel.MAX_BACKUP_BYTES + 1) }
+            }.getOrNull()
+            if (bytes == null) vm.cancelImport() else vm.pickImport(String(bytes, Charsets.UTF_8))
+        }
+    }
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
     }
@@ -54,6 +75,24 @@ fun SettingsScreen(settings: Settings) {
             Text("modo por defecto", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             ModeChips(mode, settings::setMode)
             Text("Se usa al buscar y al abrir un anime nuevo.", color = TextMuted, fontSize = 12.sp)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("biblioteca", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            ActionRow("exportar biblioteca  ›", enabled = !ui.busy) {
+                exportLauncher.launch("animux-biblioteca-${LocalDate.now()}.json")
+            }
+            ActionRow("importar biblioteca  ›", enabled = !ui.busy) {
+                importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+            }
+            if (ui.pendingImport != null) {
+                Text("reemplazar biblioteca actual?", color = TextPrimary, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    ActionRow("sí", enabled = true, onClick = vm::confirmImport)
+                    ActionRow("no", enabled = true, onClick = vm::cancelImport)
+                }
+            }
+            if (ui.status.isNotEmpty()) Text(ui.status, color = TextSecondary, fontSize = 12.sp)
+            Text("Copia tu biblioteca e historial a un archivo, o recupéralos desde uno.", color = TextMuted, fontSize = 12.sp)
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("versión", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -86,4 +125,24 @@ fun SettingsScreen(settings: Settings) {
             },
         )
     }
+}
+
+@Composable
+private fun ActionRow(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.CenterStart,
+    ) { Text(label, color = if (enabled) Yellow else TextMuted, fontSize = 13.sp) }
+}
+
+/** Reads at most [limit] bytes, so a huge picked file cannot fill memory. */
+private fun readCapped(input: InputStream, limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(64 * 1024)
+    while (out.size() < limit) {
+        val n = input.read(buffer, 0, minOf(buffer.size, limit - out.size()))
+        if (n < 0) break
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
 }

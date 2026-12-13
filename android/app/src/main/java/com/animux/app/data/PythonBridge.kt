@@ -36,6 +36,10 @@ interface AnimuxBackend {
         positionS: Double, durationS: Double, total: String?,
     ): Reply<ProgressResult>
     suspend fun history(limit: Int = 20): Reply<List<HistoryItem>>
+    /** The backup document text (library + history), see `mobile_api.backup_export`. */
+    suspend fun backupExport(): Reply<String>
+    /** Replaces library and history with [text] after Python validates all of it. */
+    suspend fun backupImport(text: String): Reply<BackupCounts>
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -104,6 +108,10 @@ class PythonBridge(context: Context) : AnimuxBackend {
     ) = call(Json::progress, "progress", id, title, mode.lang, mode.libraryMode, episode, positionS, durationS, total)
 
     override suspend fun history(limit: Int) = call(Json::history, "history", limit)
+
+    override suspend fun backupExport() = call(Json::backupText, "backup_export")
+
+    override suspend fun backupImport(text: String) = call(Json::backupCounts, "backup_import", text)
 }
 
 /**

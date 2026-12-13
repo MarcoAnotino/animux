@@ -352,3 +352,53 @@ class FacadeV1Tests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BackupTests(unittest.TestCase):
+    """Library backup: export both files, import only after full validation."""
+
+    setUp = FacadeV1Tests.setUp
+    call = FacadeV1Tests.call
+    progress = FacadeV1Tests.progress
+
+    def export(self):
+        return json.loads(self.call("backup_export")["text"])
+
+    def test_export_contains_library_and_history(self):
+        self.progress("3", 100.0, 1400.0)
+        backup = self.export()
+        self.assertEqual(backup["format"], "animux-backup")
+        self.assertEqual(backup["version"], 1)
+        self.assertIn("a", backup["library"])
+        self.assertIn("a", backup["history"])
+
+    def test_import_round_trip_replaces_both_files(self):
+        self.progress("3", 100.0, 1400.0)
+        text = self.call("backup_export")["text"]
+        self.call("library_remove", "a")
+        reply = self.call("backup_import", text)
+        self.assertEqual((reply["library"], reply["history"]), (1, 1))
+        ids = [item["id"] for item in self.call("library", "all")["entries"]]
+        self.assertEqual(ids, ["a"])
+        for name in ("library.json", "history.json"):
+            self.assertEqual((self.dir / name).stat().st_mode & 0o777, 0o600, name)
+
+    def test_import_rejects_bad_input_without_touching_files(self):
+        self.progress("3", 100.0, 1400.0)
+        before = {name: (self.dir / name).read_bytes() for name in ("library.json", "history.json")}
+        good = {"format": "animux-backup", "version": 1, "library": {}, "history": {}}
+        cases = {
+            "not json": "not json",
+            "wrong format": json.dumps({**good, "format": "x"}),
+            "wrong version": json.dumps({**good, "version": 2}),
+            "library list": json.dumps({**good, "library": []}),
+            "history list": json.dumps({**good, "history": []}),
+            "entry not object": json.dumps({**good, "library": {"a": "x"}}),
+            "too big": json.dumps(good) + " " * (5 * 1024 * 1024),
+        }
+        for label, text in cases.items():
+            with self.subTest(label):
+                reply = json.loads(mobile_api.backup_import(text))
+                self.assertFalse(reply["ok"], reply)
+                after = {name: (self.dir / name).read_bytes() for name in before}
+                self.assertEqual(after, before)

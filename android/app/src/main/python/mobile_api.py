@@ -374,6 +374,64 @@ def history(limit):
         return _error(exc)
 
 
+_BACKUP_FORMAT = "animux-backup"
+_BACKUP_VERSION = 1
+_BACKUP_MAX_BYTES = 5 * 1024 * 1024
+
+
+def backup_export():
+    try:
+        with _library_lock:
+            payload = {
+                "format": _BACKUP_FORMAT,
+                "version": _BACKUP_VERSION,
+                "library": animux_library.load_library(_library_path()),
+                "history": animux_library.load_library(_history_path()),
+            }
+        return _ok(text=json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+    except Exception as exc:
+        return _error(exc)
+
+
+def _backup_section(payload, name):
+    section = payload.get(name)
+    if not isinstance(section, dict):
+        raise ValueError(f"respaldo inválido: '{name}' debe ser un objeto")
+    for key, entry in section.items():
+        if not isinstance(key, str) or not isinstance(entry, dict):
+            raise ValueError(f"respaldo inválido: entrada de '{name}' no es un objeto")
+    return section
+
+
+def backup_import(text):
+    """Replace library.json and history.json with a backup, only after the whole backup validates."""
+    try:
+        raw = _text(text)
+        if len(raw.encode("utf-8")) > _BACKUP_MAX_BYTES:
+            raise ValueError("respaldo demasiado grande")
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ValueError("respaldo inválido: no es JSON") from exc
+        if not isinstance(payload, dict) or payload.get("format") != _BACKUP_FORMAT:
+            raise ValueError("respaldo inválido: no es un respaldo de animux")
+        if payload.get("version") != _BACKUP_VERSION:
+            raise ValueError("respaldo de una versión no soportada")
+        library_data = _backup_section(payload, "library")
+        history_data = _backup_section(payload, "history")
+        with _library_lock:
+            previous = animux_library.load_library(_library_path())
+            animux_library.atomic_write(_library_path(), library_data)
+            try:
+                animux_library.atomic_write(_history_path(), history_data)
+            except Exception:
+                animux_library.atomic_write(_library_path(), previous)
+                raise
+        return _ok(library=len(library_data), history=len(history_data))
+    except Exception as exc:
+        return _error(exc)
+
+
 def _stop_locked():
     global _proxy
     if _proxy is not None:

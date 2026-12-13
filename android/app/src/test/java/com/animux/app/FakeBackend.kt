@@ -15,6 +15,8 @@ open class FakeBackend : AnimuxBackend {
     var statusReply: (String, String) -> Reply<LibraryEntry> = { id, status -> Reply.Ok(entry(id).copy(status = status)) }
     var favoriteReply: (String, Boolean) -> Reply<LibraryEntry> = { id, fav -> Reply.Ok(entry(id).copy(favorite = fav)) }
     var removeReply: (String) -> Reply<Unit> = { Reply.Ok(Unit) }
+    var backupExportReply: () -> Reply<String> = { Reply.Err("unused") }
+    var backupImportReply: (String) -> Reply<BackupCounts> = { Reply.Err("unused") }
     val calls = mutableListOf<String>()
     var actionDelayMs = 0L
     var searchDelayMs = 0L
@@ -46,6 +48,8 @@ open class FakeBackend : AnimuxBackend {
     override suspend fun libraryRemove(id: String): Reply<Unit> { calls += "remove:$id"; return removeReply(id) }
     override suspend fun progress(id: String, title: String, mode: Mode, episode: String, positionS: Double, durationS: Double, total: String?): Reply<ProgressResult> = unused()
     override suspend fun history(limit: Int) = historyReply()
+    override suspend fun backupExport(): Reply<String> { calls += "backupExport"; return backupExportReply() }
+    override suspend fun backupImport(text: String): Reply<BackupCounts> { calls += "backupImport:$text"; return backupImportReply(text) }
 }
 
 fun entry(
