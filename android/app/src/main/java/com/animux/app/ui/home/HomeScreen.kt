@@ -131,7 +131,7 @@ private fun SearchField(onClick: () -> Unit) {
 }
 
 @Composable
-private fun ModeChips(current: Mode, onSelect: (Mode) -> Unit) {
+internal fun ModeChips(current: Mode, onSelect: (Mode) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Mode.entries.forEach { mode ->
             val on = mode == current

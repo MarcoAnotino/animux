@@ -46,6 +46,9 @@ import com.animux.app.ui.episodes.EpisodesScreen
 import com.animux.app.ui.episodes.EpisodesViewModel
 import com.animux.app.ui.home.HomeScreen
 import com.animux.app.ui.home.HomeViewModel
+import com.animux.app.ui.library.LibraryScreen
+import com.animux.app.ui.library.LibraryViewModel
+import com.animux.app.ui.settings.SettingsScreen
 import com.animux.app.ui.search.SearchScreen
 import com.animux.app.ui.search.SearchViewModel
 import kotlinx.coroutines.Dispatchers
@@ -166,8 +169,13 @@ fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, settings: Sett
             })
             SearchScreen(vm, onOpen = { id, title, mode -> nav.navigate(Routes.episodes(id, title, mode)) })
         }
-        composable(Routes.BIBLIOTECA) { Placeholder("biblioteca") }
-        composable(Routes.AJUSTES) { Placeholder("ajustes") }
+        composable(Routes.BIBLIOTECA) {
+            val vm: LibraryViewModel = viewModel(factory = viewModelFactory {
+                initializer { LibraryViewModel(backend, Dispatchers.Main.immediate) }
+            })
+            LibraryScreen(vm, onOpen = { id, title, mode -> nav.navigate(Routes.episodes(id, title, mode)) })
+        }
+        composable(Routes.AJUSTES) { SettingsScreen(settings) }
         detailDestinations(
             episodes = { entry ->
                 // Navigation already decoded these once: use as given.

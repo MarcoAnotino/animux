@@ -14,6 +14,7 @@ open class FakeBackend : AnimuxBackend {
     var upsertReply: (String, String, Mode, Int?) -> Reply<LibraryEntry> = { id, title, _, total -> Reply.Ok(entry(id, title, total = total)) }
     var statusReply: (String, String) -> Reply<LibraryEntry> = { id, status -> Reply.Ok(entry(id).copy(status = status)) }
     var favoriteReply: (String, Boolean) -> Reply<LibraryEntry> = { id, fav -> Reply.Ok(entry(id).copy(favorite = fav)) }
+    var removeReply: (String) -> Reply<Unit> = { Reply.Ok(Unit) }
     val calls = mutableListOf<String>()
     var actionDelayMs = 0L
     var searchDelayMs = 0L
@@ -42,7 +43,7 @@ open class FakeBackend : AnimuxBackend {
     override suspend fun libraryUpsert(id: String, title: String, mode: Mode, total: Int?): Reply<LibraryEntry> { calls += "upsert:$id:$total"; if (actionDelayMs > 0) kotlinx.coroutines.delay(actionDelayMs); return upsertReply(id, title, mode, total) }
     override suspend fun libraryStatus(id: String, status: String): Reply<LibraryEntry> { calls += "status:$status"; return statusReply(id, status) }
     override suspend fun libraryFavorite(id: String, favorite: Boolean): Reply<LibraryEntry> { calls += "favorite:$favorite"; if (actionDelayMs > 0) kotlinx.coroutines.delay(actionDelayMs); return favoriteReply(id, favorite) }
-    override suspend fun libraryRemove(id: String): Reply<Unit> = unused()
+    override suspend fun libraryRemove(id: String): Reply<Unit> { calls += "remove:$id"; return removeReply(id) }
     override suspend fun progress(id: String, title: String, mode: Mode, episode: String, positionS: Double, durationS: Double, total: Int?): Reply<ProgressResult> = unused()
     override suspend fun history(limit: Int) = historyReply()
 }
