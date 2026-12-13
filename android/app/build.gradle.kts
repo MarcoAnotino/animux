@@ -26,6 +26,9 @@ android {
 chaquopy {
     defaultConfig {
         version = "3.13"
+        // No subprocess on Android: extractors use yt-dlp as a library
+        // (Spanish dub via AnimeAV1 → mp4upload needs it).
+        pip { install("yt-dlp==2026.12.12") }
     }
     sourceSets {
         getByName("main") {

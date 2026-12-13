@@ -452,9 +452,34 @@ class BaseAnimeExtractor:
             "protocol": protocol,
         }
 
+    def _ytdlp_library_info(self, url, referer=None):
+        """yt-dlp as a Python library: used where the binary does not exist
+        (Android has no subprocess). Returns the info dict or None."""
+        try:
+            import yt_dlp
+        except Exception:
+            return None
+        if yt_dlp is None:
+            return None
+        params = {
+            "quiet": True,
+            "no_warnings": True,
+            "skip_download": True,
+            "noplaylist": True,
+            "socket_timeout": self.ytdlp_timeout,
+            "http_headers": {"Referer": referer or url, "User-Agent": self.user_agent},
+        }
+        try:
+            with yt_dlp.YoutubeDL(params) as ydl:
+                return ydl.sanitize_info(ydl.extract_info(url, download=False))
+        except Exception as exc:
+            self._log(f"[{self.site_name}][Aviso] yt-dlp (librería) falló: {exc}")
+            return None
+
     def _get_url_via_ytdlp(self, url, referer=None):
         if not shutil.which("yt-dlp"):
-            return None
+            info = self._ytdlp_library_info(url, referer)
+            return self._ytdlp_media_url(info, url) if info else None
 
         # Cambiamos -g por -J para extraer el diccionario JSON completo
         cmd = ["yt-dlp", "-J", "--referer", referer or url, url]
@@ -463,32 +488,9 @@ class BaseAnimeExtractor:
             if result.returncode == 0 and result.stdout.strip():
                 import json
                 info = json.loads(result.stdout)
-
-                # Prefer actual formats. Generic extraction can echo the embed
-                # page in `url`, which is not a playable media stream.
-                candidates = []
-                candidates.extend(info.get("requested_downloads") or [])
-                candidates.extend(reversed(info.get("formats") or []))
-                candidates.append(info)
-                for entry in info.get("entries") or []:
-                    candidates.extend(entry.get("requested_downloads") or [])
-                    candidates.extend(reversed(entry.get("formats") or []))
-                    candidates.append(entry)
-                for candidate in candidates:
-                    media_url = candidate.get("url")
-                    ext = str(candidate.get("ext") or "").lower()
-                    if not media_url or media_url == url or "/embed" in media_url:
-                        continue
-                    if (
-                        re.search(r"\.(?:m3u8|mp4|mkv|webm|ts)(?:[?#]|$)", media_url, re.I)
-                        or ext in {"m3u8", "m3u8_native", "mp4", "mkv", "webm", "ts"}
-                    ):
-                        self._ytdlp_stream_metadata[media_url] = {
-                            "ext": candidate.get("ext", ""),
-                            "protocol": candidate.get("protocol", ""),
-                            "format_id": candidate.get("format_id", ""),
-                        }
-                        return media_url
+                media_url = self._ytdlp_media_url(info, url)
+                if media_url:
+                    return media_url
 
         except subprocess.TimeoutExpired:
             self._log(f"[{self.site_name}][Aviso] yt-dlp (básico) tardó demasiado.")
@@ -500,6 +502,35 @@ class BaseAnimeExtractor:
             self._log(f"[{self.site_name}] Escalando a yt-dlp con suplantación de Chrome...")
             return self._get_url_via_ytdlp_impersonate(url)
 
+        return None
+
+    def _ytdlp_media_url(self, info, url):
+        """Pick a playable media URL from a yt-dlp info dict."""
+        # Prefer actual formats. Generic extraction can echo the embed
+        # page in `url`, which is not a playable media stream.
+        candidates = []
+        candidates.extend(info.get("requested_downloads") or [])
+        candidates.extend(reversed(info.get("formats") or []))
+        candidates.append(info)
+        for entry in info.get("entries") or []:
+            candidates.extend(entry.get("requested_downloads") or [])
+            candidates.extend(reversed(entry.get("formats") or []))
+            candidates.append(entry)
+        for candidate in candidates:
+            media_url = candidate.get("url")
+            ext = str(candidate.get("ext") or "").lower()
+            if not media_url or media_url == url or "/embed" in media_url:
+                continue
+            if (
+                re.search(r"\.(?:m3u8|mp4|mkv|webm|ts)(?:[?#]|$)", media_url, re.I)
+                or ext in {"m3u8", "m3u8_native", "mp4", "mkv", "webm", "ts"}
+            ):
+                self._ytdlp_stream_metadata[media_url] = {
+                    "ext": candidate.get("ext", ""),
+                    "protocol": candidate.get("protocol", ""),
+                    "format_id": candidate.get("format_id", ""),
+                }
+                return media_url
         return None
 
     def _process_single_iframe(

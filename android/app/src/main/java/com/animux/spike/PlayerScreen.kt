@@ -25,6 +25,7 @@ class SpikePlayer(
     subtitlePath: String = "",
     subtitleMime: String = "",
     startMs: Long = 0,
+    hls: Boolean = true,
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private var rebuffers = 0
@@ -58,9 +59,8 @@ class SpikePlayer(
             .setPreferredTextLanguage("en")
             .build()
 
-        val item = MediaItem.Builder()
-            .setUri(localUrl)
-            .setMimeType(MimeTypes.APPLICATION_M3U8)
+        val item = MediaItem.Builder().setUri(localUrl)
+        if (hls) item.setMimeType(MimeTypes.APPLICATION_M3U8)
         // Python downloaded the subtitle with the stream's headers and read
         // its real format (Miruro labels ASS files as "vtt").
         if (subtitlePath.isNotEmpty()) {

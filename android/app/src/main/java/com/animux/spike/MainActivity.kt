@@ -76,7 +76,8 @@ class MainActivity : ComponentActivity() {
                     lines += "${if (result.ok) "✓" else "✗"} ${result.name} ${result.millis} ms  ${result.detail.take(90)}"
                 }
             }
-            val stream = results.firstOrNull { it.name == "en-sub" && it.ok }?.stream
+            val wanted = intent.getStringExtra("play") ?: "en-sub"
+            val stream = results.firstOrNull { it.name == wanted && it.ok }?.stream
                 ?: results.firstOrNull { it.ok && it.stream != null }?.stream
             if (stream != null) play(py, stream)
             runOnUiThread { running = false }
@@ -85,6 +86,18 @@ class MainActivity : ComponentActivity() {
 
     /** Runs on a background thread: Python calls never touch the main thread. */
     private fun play(py: PyObject, stream: JSONObject) {
+        val url = stream.getString("url")
+        val isHls = stream.optString("ext").contains("m3u8") || url.substringBefore('?').endsWith(".m3u8")
+        if (!isHls) {
+            // Direct files (MP4 from mp4upload) play as-is with their Referer.
+            Log.i(TAG, "DIRECT extractor=${stream.optString("extractor")} ext=${stream.optString("ext")}")
+            runOnUiThread {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                spikePlayer?.release()
+                spikePlayer = SpikePlayer(this, url, stream, hls = false, startMs = intent.getLongExtra("start_ms", 0L))
+            }
+            return
+        }
         val reply = JSONObject(
             py.callAttr("proxy_start", stream.getString("url"), stream.optString("referer"), stream.optString("origin")).toString()
         )
