@@ -103,5 +103,57 @@ class MobileApiTests(unittest.TestCase):
         self.assertEqual(json.loads(mobile_api.proxy_stop()), {"ok": True})
 
 
+class SubtitleTests(unittest.TestCase):
+    ASS = b"[Script Info]\n; English\nScriptType: v4.00+\n\n[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hi\n"
+    VTT = b"WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n"
+    SRT = b"1\n00:00:01,000 --> 00:00:02,000\nHi\n"
+
+    def fetch(self, body, error=None):
+        calls = []
+
+        def fake(url, headers):
+            calls.append((url, headers))
+            if error:
+                raise error
+            return body
+
+        return calls, mock.patch.object(mobile_api, "_fetch_bytes", fake)
+
+    def run_subtitle(self, body, **kwargs):
+        import tempfile
+        tmp = tempfile.mkdtemp()
+        calls, patcher = self.fetch(body, **kwargs)
+        with patcher:
+            reply = json.loads(mobile_api.subtitle("https://s/x.jpeg", "https://r/", "https://r", tmp))
+        return calls, reply
+
+    def test_ass_labelled_vtt_is_detected_by_content(self):
+        calls, reply = self.run_subtitle(self.ASS)
+        self.assertTrue(reply["ok"])
+        self.assertEqual(reply["mime"], "text/x-ssa")
+        self.assertTrue(reply["path"].endswith(".ass"))
+        self.assertEqual(pathlib.Path(reply["path"]).read_bytes(), self.ASS)
+        self.assertEqual(calls[0][1]["Referer"], "https://r/")
+        self.assertEqual(calls[0][1]["Origin"], "https://r")
+
+    def test_vtt_and_srt_are_detected(self):
+        self.assertEqual(self.run_subtitle(self.VTT)[1]["mime"], "text/vtt")
+        self.assertEqual(self.run_subtitle(b"\xef\xbb\xbf" + self.VTT)[1]["mime"], "text/vtt")
+        self.assertEqual(self.run_subtitle(self.SRT)[1]["mime"], "application/x-subrip")
+
+    def test_no_origin_header_when_empty(self):
+        import tempfile
+        calls, patcher = self.fetch(self.VTT)
+        with patcher:
+            mobile_api.subtitle("https://s/x.vtt", "", "", tempfile.mkdtemp())
+        self.assertNotIn("Origin", calls[0][1])
+        self.assertNotIn("Referer", calls[0][1])
+
+    def test_unknown_content_and_download_errors_are_reported(self):
+        self.assertFalse(self.run_subtitle(b"<html>403</html>")[1]["ok"])
+        reply = self.run_subtitle(b"", error=OSError("HTTP 403"))[1]
+        self.assertEqual(reply, {"ok": False, "error": "HTTP 403"})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,7 +6,10 @@ boundary as an exception. No Android imports: this also runs on desktop.
 """
 
 import json
+import os
+import re
 import threading
+import urllib.request
 
 from extractors import AnimeExtractor
 from extractors.hls_proxy import HlsPrefetchProxy
@@ -20,6 +23,17 @@ _RESULT_KEYS = (
     "subtitle_url", "subtitle_lang", "ext",
 )
 _ITEM_KEYS = ("id", "title", "total_episodes", "extractor")
+_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+)
+# Sources label subtitles loosely (Miruro serves ASS as "vtt" with a .jpeg
+# name), so the real format is read from the content.
+_SUBTITLE_FORMATS = (
+    ("text/vtt", ".vtt", re.compile(rb"\AWEBVTT")),
+    ("text/x-ssa", ".ass", re.compile(rb"\A\[Script Info\]", re.IGNORECASE)),
+    ("application/x-subrip", ".srt", re.compile(rb"\A\d+\r?\n\d{1,2}:\d{2}:\d{2}[,.]\d{3} -->")),
+)
 
 
 def _ok(**payload):
@@ -89,3 +103,30 @@ def proxy_stop():
             return _ok()
         except Exception as exc:
             return _error(exc)
+
+
+def _fetch_bytes(url, headers):
+    request = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(request, timeout=15) as response:
+        return response.read()
+
+
+def subtitle(url, referer, origin, cache_dir):
+    """Download a subtitle with the stream's headers; detect its real format."""
+    try:
+        headers = {"User-Agent": _USER_AGENT, "Accept": "*/*"}
+        if referer:
+            headers["Referer"] = str(referer)
+        if origin:
+            headers["Origin"] = str(origin)
+        body = _fetch_bytes(str(url), headers)
+        head = body.lstrip(b"\xef\xbb\xbf \t\r\n")
+        for mime, ext, pattern in _SUBTITLE_FORMATS:
+            if pattern.match(head):
+                path = os.path.join(str(cache_dir), "subtitle" + ext)
+                with open(path, "wb") as handle:
+                    handle.write(body)
+                return _ok(path=path, mime=mime)
+        return _error(ValueError("formato de subtítulo desconocido"))
+    except Exception as exc:
+        return _error(exc)
