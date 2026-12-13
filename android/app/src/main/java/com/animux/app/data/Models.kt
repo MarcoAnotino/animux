@@ -74,3 +74,22 @@ enum class Mode(val lang: String, val dub: Boolean, val label: String) {
         fun fromName(name: String?): Mode = entries.firstOrNull { it.name == name } ?: SUB_ES
     }
 }
+
+/** One row of "últimos episodios": a source series id (plays with source/server auto) and its new episode. */
+data class LatestEpisode(val id: String, val title: String, val episode: String, val image: String, val fresh: Boolean)
+
+/** An AniList title: [note] is "ep 10 · jue" (en emisión) or "en emisión"/"terminado" (tendencias). */
+data class FeedTitle(val title: String, val image: String, val note: String)
+
+data class UpcomingTitle(val title: String, val image: String, val day: String, val month: String)
+
+data class HomeFeed(
+    val latest: List<LatestEpisode>,
+    val airing: List<FeedTitle>,
+    val trending: List<FeedTitle>,
+    val upcoming: List<UpcomingTitle>,
+) {
+    companion object {
+        val EMPTY = HomeFeed(emptyList(), emptyList(), emptyList(), emptyList())
+    }
+}

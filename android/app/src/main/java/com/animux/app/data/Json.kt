@@ -91,6 +91,63 @@ object Json {
         )
     }
 
+    /**
+     * The home lists come from third-party pages: Python validated them and this checks again,
+     * so a compromised facade or cache cannot hand the UI a foreign id, a non-https image or markup.
+     */
+    fun homeFeed(raw: String): Reply<HomeFeed> = decode(raw) { root ->
+        HomeFeed(
+            latest = root.lenientObjects("latest").mapNotNull { o ->
+                val id = o.str("id")
+                val title = feedTitle(o)
+                val episode = o.str("episode")
+                if (title.isEmpty() || !LATEST_ID.matches(id) || !EPISODE.matches(episode)) null
+                else LatestEpisode(id, title, episode, feedImage(o), o.optBoolean("fresh", false))
+            },
+            airing = root.lenientObjects("airing").mapNotNull { o ->
+                val episode = o.str("next_episode")
+                val day = o.str("next_weekday")
+                val note = when {
+                    !EPISODE.matches(episode) -> ""
+                    day in WEEKDAYS -> "ep $episode · $day"
+                    else -> "ep $episode"
+                }
+                feedTitle(o).takeIf { it.isNotEmpty() }?.let { FeedTitle(it, feedImage(o), note) }
+            },
+            trending = root.lenientObjects("trending").mapNotNull { o ->
+                val status = o.str("status").takeIf { it in TRENDING_STATUS }.orEmpty()
+                feedTitle(o).takeIf { it.isNotEmpty() }?.let { FeedTitle(it, feedImage(o), status) }
+            },
+            upcoming = root.lenientObjects("upcoming").mapNotNull { o ->
+                val day = o.str("day").toIntOrNull()
+                val month = o.str("month")
+                val title = feedTitle(o)
+                if (title.isEmpty() || day == null || day !in 1..31 || month !in MONTHS) null
+                else UpcomingTitle(title, feedImage(o), "%02d".format(day), month)
+            },
+        )
+    }
+
+    private const val FEED_MAX = 12
+    private const val FEED_TITLE_MAX = 120
+    private val LATEST_ID = Regex("""(animeav1:https://animeav1\.com/media/[a-z0-9-]{1,120}|jkanime:https://jkanime\.net/[a-z0-9-]{1,120}/)""")
+    private val EPISODE = Regex("""\d{1,5}""")
+    private val WEEKDAYS = setOf("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
+    private val MONTHS = setOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+    private val TRENDING_STATUS = setOf("en emisión", "terminado")
+    private val MARKUP = Regex("[<>]")
+
+    private fun feedTitle(o: JSONObject): String =
+        o.str("title").replace(MARKUP, "").replace(Regex("""\s+"""), " ").trim().take(FEED_TITLE_MAX)
+
+    private fun feedImage(o: JSONObject): String = o.str("image").takeIf(::isHttpsUrl).orEmpty()
+
+    /** Like [objects], but a non-object entry or a non-array value is skipped instead of failing the reply. */
+    private fun JSONObject.lenientObjects(key: String): List<JSONObject> {
+        val array = optJSONArray(key) ?: return emptyList()
+        return (0 until array.length()).mapNotNull { array.optJSONObject(it) }.take(FEED_MAX)
+    }
+
     private fun <T> decode(raw: String, block: (JSONObject) -> T): Reply<T> = try {
         val root = JSONObject(raw)
         if (root.optBoolean("ok", false)) Reply.Ok(block(root))
