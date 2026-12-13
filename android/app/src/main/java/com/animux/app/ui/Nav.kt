@@ -189,7 +189,10 @@ fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, settings: Sett
             LaunchedEffect(pendingSearch) {
                 pendingSearch?.let { vm.presearch(it); pendingSearch = null }
             }
-            SearchScreen(vm, onOpen = { id, title, mode -> nav.navigate(Routes.episodes(id, title, mode)) })
+            SearchScreen(
+                vm, onOpen = { id, title, mode -> nav.navigate(Routes.episodes(id, title, mode)) },
+                autoFocus = pendingSearch == null,
+            )
         }
         composable(Routes.BIBLIOTECA) {
             val downloads = downloads()

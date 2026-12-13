@@ -71,10 +71,15 @@ import com.animux.app.ui.theme.TextSecondary
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun SearchScreen(vm: SearchViewModel, onOpen: (id: String, title: String, mode: Mode) -> Unit) {
+fun SearchScreen(
+    vm: SearchViewModel,
+    onOpen: (id: String, title: String, mode: Mode) -> Unit,
+    /** False when Inicio hands over a title: the keyboard would cover its results. */
+    autoFocus: Boolean = true,
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (state.query.isEmpty()) focus.requestFocus() }
+    LaunchedEffect(Unit) { if (autoFocus && state.query.isEmpty()) focus.requestFocus() }
 
     fun open(item: SearchItem) {
         vm.commitRecent()
