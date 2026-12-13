@@ -129,4 +129,44 @@ class SearchViewModelTest {
         assertTrue(vm.state.value.results.isEmpty())
         assertEquals(1, backend.searchCalls.size)
     }
+
+    @Test fun emptyResultIsNotReportedBeforeDebouncedSearchCompletes() = runTest {
+        val backend = FakeBackend().apply { searchReply = { _, _ -> Reply.Ok(emptyList()) }; searchDelayMs = 200 }
+        val vm = vm(backend)
+        vm.onQuery("zzz")
+        assertTrue(vm.state.value.searching)          // debounce window counts as searching
+        assertTrue(!vm.state.value.searched)
+        advanceTimeBy(351)                           // search in flight
+        assertTrue(vm.state.value.searching && !vm.state.value.searched)
+        advanceUntilIdle()
+        assertTrue(!vm.state.value.searching && vm.state.value.searched)
+        assertTrue(vm.state.value.results.isEmpty())
+        vm.onQuery("zzzz")
+        assertTrue(vm.state.value.searching && !vm.state.value.searched)
+    }
+
+    @Test fun detailsFailureSetsPreviewFailedAndRetryRecovers() = runTest {
+        val backend = FakeBackend().apply {
+            searchReply = { _, _ -> Reply.Ok(items) }
+            detailsReply = { Reply.Err("anilist no respondió") }
+        }
+        val vm = vm(backend)
+        vm.onQuery("frieren"); advanceTimeBy(400); advanceUntilIdle()
+        assertEquals(PreviewStatus.FAILED, vm.state.value.preview)
+        assertEquals("anilist no respondió", vm.state.value.previewError)
+        assertNull(vm.state.value.details)
+
+        backend.detailsReply = { Reply.Ok(Details("c", "sinopsis", 28)) }
+        vm.retryPreview(); advanceUntilIdle()
+        assertEquals(PreviewStatus.LOADED, vm.state.value.preview)
+        assertNull(vm.state.value.previewError)
+        assertEquals("sinopsis", vm.state.value.details?.synopsis)
+    }
+
+    @Test fun previewIsLoadingWhileDetailsPending() = runTest {
+        val backend = FakeBackend().apply { searchReply = { _, _ -> Reply.Ok(items) }; detailsDelayMs = 500 }
+        val vm = vm(backend)
+        vm.onQuery("frieren"); advanceTimeBy(351)
+        assertEquals(PreviewStatus.LOADING, vm.state.value.preview)
+    }
 }

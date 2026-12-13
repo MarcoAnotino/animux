@@ -9,6 +9,7 @@ open class FakeBackend : AnimuxBackend {
     var libraryReply: () -> Reply<List<LibraryEntry>> = { Reply.Ok(emptyList()) }
     var historyReply: () -> Reply<List<HistoryItem>> = { Reply.Ok(emptyList()) }
     var searchDelayMs = 0L
+    var detailsDelayMs = 0L
     val searchCalls = mutableListOf<Pair<String, Mode>>()
 
     private fun <T> unused(): Reply<T> = Reply.Err("unused")
@@ -22,7 +23,10 @@ open class FakeBackend : AnimuxBackend {
     override suspend fun episode(id: String, number: String, mode: Mode, title: String, source: String, server: String): Reply<Stream> = unused()
     override suspend fun sources(id: String, number: String, mode: Mode, title: String): Reply<List<SourceOption>> = unused()
     override suspend fun servers(id: String, number: String, mode: Mode, title: String, source: String): Reply<List<ServerOption>> = unused()
-    override suspend fun details(title: String): Reply<Details> = detailsReply(title)
+    override suspend fun details(title: String): Reply<Details> {
+        if (detailsDelayMs > 0) kotlinx.coroutines.delay(detailsDelayMs)
+        return detailsReply(title)
+    }
     override suspend fun subtitle(url: String, referer: String, origin: String): Reply<SubtitleFile> = unused()
     override suspend fun proxyStart(url: String, referer: String, origin: String): Reply<String> = unused()
     override suspend fun proxyStop(): Reply<Unit> = unused()

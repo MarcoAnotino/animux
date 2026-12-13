@@ -125,7 +125,7 @@ fun SearchScreen(vm: SearchViewModel, onOpen: (id: String, title: String, mode: 
         state.error?.let { err ->
             ErrorLine(err, vm::retry, Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
         }
-        if (state.error == null && state.query.isNotBlank() && state.results.isEmpty() && !state.status.endsWith("probando…")) {
+        if (state.error == null && state.searched && !state.searching && state.results.isEmpty()) {
             StatusLine("sin resultados · prueba otra búsqueda", Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
         }
         // Results scroll in the space left over; preview stays pinned below them.
@@ -138,7 +138,7 @@ fun SearchScreen(vm: SearchViewModel, onOpen: (id: String, title: String, mode: 
             }
         }
         state.results.getOrNull(state.selected)?.let { item ->
-            Preview(item, state.details?.coverUrl, state.details?.synopsis, state.watchedUpTo)
+            Preview(item, state.details?.coverUrl, state.details?.synopsis, state.watchedUpTo, state.preview, state.previewError, vm::retryPreview)
         }
         if (state.recents.isNotEmpty() && state.results.isEmpty()) {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -146,8 +146,8 @@ fun SearchScreen(vm: SearchViewModel, onOpen: (id: String, title: String, mode: 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     state.recents.forEach { r ->
                         Box(
-                            Modifier.height(40.dp).clip(RoundedCornerShape(20.dp))
-                                .border(BorderStroke(1.dp, Lines), RoundedCornerShape(20.dp))
+                            Modifier.height(48.dp).clip(RoundedCornerShape(24.dp))
+                                .border(BorderStroke(1.dp, Lines), RoundedCornerShape(24.dp))
                                 .clickable(role = Role.Button) { vm.onQuery(r, immediate = true) }
                                 .padding(horizontal = 14.dp),
                             contentAlignment = Alignment.Center,
@@ -177,7 +177,7 @@ private fun ResultRow(
     ) {
         // The gutter selects a row for the preview without opening it.
         Box(
-            Modifier.width(40.dp).heightIn(min = 60.dp).clickable(onClick = onSelect),
+            Modifier.width(48.dp).heightIn(min = 60.dp).clickable(onClick = onSelect),
             contentAlignment = Alignment.Center,
         ) {
             Text("▌", color = if (selected) Accent else Color.Transparent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -195,7 +195,10 @@ private fun ResultRow(
 }
 
 @Composable
-private fun Preview(item: SearchItem, coverUrl: String?, synopsis: String?, watchedUpTo: String?) {
+private fun Preview(
+    item: SearchItem, coverUrl: String?, synopsis: String?, watchedUpTo: String?,
+    status: PreviewStatus, error: String?, onRetry: () -> Unit,
+) {
     Row(
         Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp).fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)
             .border(BorderStroke(1.dp, Lines), RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)),
@@ -210,10 +213,14 @@ private fun Preview(item: SearchItem, coverUrl: String?, synopsis: String?, watc
         }
         Column(Modifier.weight(1f).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(item.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text(
-                synopsis?.takeIf { it.isNotBlank() } ?: "cargando sinopsis…",
-                color = TextDim, fontSize = 12.sp, lineHeight = 18.6.sp, maxLines = 7, overflow = TextOverflow.Ellipsis,
-            )
+            when (status) {
+                PreviewStatus.FAILED -> ErrorLine(error ?: "detalles no disponibles", onRetry)
+                PreviewStatus.LOADING -> StatusLine("$ cargando sinopsis…")
+                PreviewStatus.LOADED -> Text(
+                    synopsis?.takeIf { it.isNotBlank() } ?: "sin sinopsis",
+                    color = TextDim, fontSize = 12.sp, lineHeight = 18.6.sp, maxLines = 7, overflow = TextOverflow.Ellipsis,
+                )
+            }
             watchedUpTo?.let { Text("visto hasta el ep $it", color = Green, fontSize = 12.sp) }
         }
     }

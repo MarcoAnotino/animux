@@ -136,7 +136,7 @@ private fun ModeChips(current: Mode, onSelect: (Mode) -> Unit) {
         Mode.entries.forEach { mode ->
             val on = mode == current
             Box(
-                Modifier.weight(1f).height(44.dp)
+                Modifier.weight(1f).height(48.dp)
                     .background(if (on) Accent else Color.Transparent, RoundedCornerShape(6.dp))
                     .border(BorderStroke(1.dp, if (on) Accent else Lines), RoundedCornerShape(6.dp))
                     .clickable(role = Role.RadioButton) { onSelect(mode) },
