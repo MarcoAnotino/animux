@@ -45,6 +45,10 @@ val syncAnimuxPython by tasks.registering(Sync::class) {
         include("extractors/**/*.py", "extractor.py")
         exclude("**/__pycache__/**")
     }
+    // The library helper has no .py extension; Python needs one to import it.
+    from(rootProject.file("../animux-library")) {
+        rename { "animux_library.py" }
+    }
     into(layout.buildDirectory.dir("generated/animux-python"))
 }
 

@@ -159,6 +159,11 @@ class _SpeedSelection:
             origin=result.get("origin", ""),
         )
         ratio = getattr(measured, "ratio", None)
+        if ratio is not None:
+            result["cdn_bytes_per_second"] = float(
+                getattr(measured, "bytes_per_second", 0.0) or 0.0
+            )
+            result["cdn_ratio"] = float(ratio)
         if ratio is None:
             if self._slow:
                 return False

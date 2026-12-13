@@ -236,6 +236,17 @@ class SpeedAwareSourceSelectionTests(unittest.TestCase):
         )
         self.assertEqual(self.probe_origins, ["https://o.example"])
 
+    def test_measured_result_carries_cdn_fields(self):
+        from extractors import _SpeedSelection
+
+        probe = lambda url, referer="", **kw: HlsThroughput(True, 900_000, 300_000)
+        selection = _SpeedSelection(probe)
+        result = {"url": "https://a/m.m3u8", "referer": "", "ext": "m3u8"}
+        extractor = mock.Mock(site_name="jkanime")
+        self.assertTrue(selection.accept(extractor, result))
+        self.assertEqual(selection.best()["cdn_bytes_per_second"], 900_000)
+        self.assertEqual(selection.best()["cdn_ratio"], 3.0)
+
     def test_speed_check_can_be_disabled(self):
         result, calls, probed = self.run_selection(
             [("jkanime", "https://a/m.m3u8", "m3u8"), ("animeflv", "https://b/m.m3u8", "m3u8")],

@@ -5,16 +5,38 @@ Every function returns a JSON string and never raises: errors come back as
 boundary as an exception. No Android imports: this also runs on desktop.
 """
 
+import argparse
+import hashlib
+import html
 import json
 import os
 import re
+import tempfile
 import threading
 import urllib.request
+from pathlib import Path
 
 from extractors import AnimeExtractor
 from extractors.hls_proxy import HlsPrefetchProxy
 
-_extractor = AnimeExtractor()
+try:
+    import animux_library
+except ImportError:  # desktop checkout: the helper has no .py extension
+    import importlib.machinery
+    import importlib.util
+    import sys
+
+    _loader = importlib.machinery.SourceFileLoader(
+        "animux_library", str(Path(__file__).resolve().parents[5] / "animux-library")
+    )
+    animux_library = importlib.util.module_from_spec(importlib.util.spec_from_loader("animux_library", _loader))
+    sys.modules["animux_library"] = animux_library
+    _loader.exec_module(animux_library)
+
+_extractor = None  # created lazily so a failing import/init is reported as JSON
+_files_dir = ""
+_cache_dir = ""
+_library_lock = threading.Lock()
 _proxy = None
 _proxy_lock = threading.Lock()
 
@@ -22,6 +44,13 @@ _RESULT_KEYS = (
     "url", "referer", "origin", "extractor", "audio_lang",
     "subtitle_url", "subtitle_lang", "ext",
 )
+_SUBTITLE_MAX_BYTES = 5 * 1024 * 1024
+_ANILIST_URL = "https://graphql.anilist.co"
+_ANILIST_QUERY = (
+    "query ($search: String) { Media(search: $search, type: ANIME) "
+    "{ coverImage { large } description episodes } }"
+)
+_WATCHED_FRACTION = 0.9
 _ITEM_KEYS = ("id", "title", "total_episodes", "extractor")
 _USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -44,9 +73,31 @@ def _error(exc):
     return json.dumps({"ok": False, "error": str(exc) or type(exc).__name__}, ensure_ascii=False)
 
 
+def _make_extractor():
+    return AnimeExtractor()
+
+
+def _get_extractor():
+    global _extractor
+    if _extractor is None:
+        _extractor = _make_extractor()
+    return _extractor
+
+
+def _text(value):
+    return "" if value is None else str(value)
+
+
+def configure(files_dir, cache_dir):
+    global _files_dir, _cache_dir
+    _files_dir = _text(files_dir)
+    _cache_dir = _text(cache_dir)
+    return _ok()
+
+
 def search(query, lang, dub):
     try:
-        items = _extractor.search(str(query), dub=bool(dub), lang=str(lang)) or []
+        items = _get_extractor().search(_text(query), dub=bool(dub), lang=_text(lang)) or []
         return _ok(items=[{key: item.get(key, "") for key in _ITEM_KEYS} for item in items])
     except Exception as exc:
         return _error(exc)
@@ -54,19 +105,273 @@ def search(query, lang, dub):
 
 def episodes(item_id, lang, dub, title):
     try:
-        numbers = _extractor.list_episodes(str(item_id or title), dub=bool(dub), lang=str(lang)) or []
+        numbers = _get_extractor().list_episodes(
+            _text(item_id) or _text(title), dub=bool(dub), lang=_text(lang)
+        ) or []
         return _ok(episodes=[str(number) for number in numbers])
     except Exception as exc:
         return _error(exc)
 
 
-def episode(item_id, number, lang, dub, title):
+def _float(value):
     try:
-        result = _extractor.get_episode(
-            str(item_id or title), str(number), dub=bool(dub),
-            title=str(title) or None, lang=str(lang),
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def episode(item_id, number, lang, dub, title, source="auto", server="auto"):
+    try:
+        source = _text(source) or "auto"
+        server = _text(server) or "auto"
+        options = {}
+        if source != "auto":
+            options["source"] = source
+        if server != "auto":
+            options["server"] = server
+        result = _get_extractor().get_episode(
+            _text(item_id) or _text(title), _text(number), dub=bool(dub),
+            title=_text(title) or None, lang=_text(lang), **options,
         )
-        return _ok(result={key: str(result.get(key) or "") for key in _RESULT_KEYS})
+        reply = {key: _text(result.get(key)) for key in _RESULT_KEYS}
+        reply["source"] = _text(result.get("source") or result.get("extractor"))
+        reply["server_label"] = _text(result.get("server_label"))
+        reply["cdn_bytes_per_second"] = _float(result.get("cdn_bytes_per_second"))
+        reply["cdn_ratio"] = _float(result.get("cdn_ratio"))
+        return _ok(result=reply)
+    except Exception as exc:
+        return _error(exc)
+
+
+def sources(item_id, number, lang, dub, title):
+    try:
+        candidates = _get_extractor().list_episode_sources(
+            _text(item_id) or _text(title), _text(number), lang=_text(lang),
+            dub=bool(dub), title=_text(title) or None,
+        ) or []
+        return _ok(sources=[
+            {"source_id": c.source_id, "label": c.source_label,
+             "status": c.status, "detail": c.failure_reason or ""}
+            for c in candidates
+        ])
+    except Exception as exc:
+        return _error(exc)
+
+
+def servers(item_id, number, lang, dub, title, source="auto"):
+    try:
+        extractor = _get_extractor()
+        identifier = _text(item_id) or _text(title)
+        source = _text(source) or "auto"
+        if source != "auto":
+            # Same flow as `extractor.py servers --source`.
+            found = extractor.list_episode_sources(
+                identifier, _text(number), lang=_text(lang), dub=bool(dub),
+                title=_text(title) or None,
+            )
+            selected = next(
+                (c for c in found if c.source_id == source and c.available), None
+            )
+            if selected is None:
+                raise RuntimeError(f"{source}: episodio no disponible.")
+            identifier = selected.anime_id
+        candidates = extractor.list_episode_servers(
+            identifier, _text(number), dub=bool(dub),
+            title=_text(title) or None, lang=_text(lang),
+        ) or []
+        return _ok(servers=[
+            {"candidate_id": c.candidate_id, "label": c.server_label,
+             "quality": c.quality, "status": c.status}
+            for c in candidates
+        ])
+    except Exception as exc:
+        return _error(exc)
+
+
+def _post_json(url, payload):
+    request = urllib.request.Request(
+        url, data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Accept": "application/json",
+                 "User-Agent": _USER_AGENT},
+    )
+    with urllib.request.urlopen(request, timeout=15) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def details(title):
+    try:
+        payload = _post_json(_ANILIST_URL, {
+            "query": _ANILIST_QUERY, "variables": {"search": _text(title)},
+        })
+        media = ((payload or {}).get("data") or {}).get("Media") or {}
+        synopsis = html.unescape(re.sub(r"<[^>]*>", " ", _text(media.get("description"))))
+        synopsis = re.sub(r"[ \t]+", " ", synopsis).strip()[:600]
+        total = media.get("episodes")
+        return _ok(
+            cover_url=_text((media.get("coverImage") or {}).get("large")),
+            synopsis=synopsis,
+            total_episodes=total if isinstance(total, int) else 0,
+        )
+    except Exception as exc:
+        return _error(exc)
+
+
+def _library_path():
+    return Path(_files_dir) / "library.json"
+
+
+def _history_path():
+    return Path(_files_dir) / "history.json"
+
+
+def _entry_args(item_id, title="", lang="", mode="", total=None, episode=""):
+    return argparse.Namespace(
+        id=_text(item_id), title=_text(title), language=_text(lang), mode=_text(mode),
+        total=total, episode=_text(episode), status=None, provider="",
+    )
+
+
+def _require(data, item_id):
+    return animux_library.require_entry(data, _text(item_id))
+
+
+def library(view):
+    try:
+        with _library_lock:
+            data = animux_library.load_library(_library_path())
+        return _ok(entries=animux_library.sorted_entries(data, _text(view) or "all"))
+    except Exception as exc:
+        return _error(exc)
+
+
+def library_upsert(item_id, title, lang, mode, total):
+    try:
+        with _library_lock:
+            path = _library_path()
+            data = animux_library.load_library(path)
+            args = _entry_args(item_id, title, lang, mode, total)
+            timestamp = animux_library.now()
+            entry = data.get(args.id)
+            if entry is None:
+                entry = data[args.id] = animux_library.new_entry(args, timestamp)
+            else:
+                animux_library.update_metadata(entry, args)
+                entry["updated_at"] = timestamp
+            animux_library.atomic_write(path, data)
+        return _ok(entry=entry)
+    except Exception as exc:
+        return _error(exc)
+
+
+def library_status(item_id, status):
+    try:
+        status = _text(status)
+        if status not in animux_library.STATUSES:
+            raise ValueError(f"invalid status: {status}")
+        with _library_lock:
+            path = _library_path()
+            data = animux_library.load_library(path)
+            entry = _require(data, item_id)
+            animux_library.set_status(entry, status, animux_library.now())
+            animux_library.atomic_write(path, data)
+        return _ok(entry=entry)
+    except Exception as exc:
+        return _error(exc)
+
+
+def library_favorite(item_id, favorite):
+    try:
+        with _library_lock:
+            path = _library_path()
+            data = animux_library.load_library(path)
+            entry = _require(data, item_id)
+            entry["favorite"] = bool(favorite)
+            entry["updated_at"] = animux_library.now()
+            animux_library.atomic_write(path, data)
+        return _ok(entry=entry)
+    except Exception as exc:
+        return _error(exc)
+
+
+def library_remove(item_id):
+    try:
+        with _library_lock:
+            path = _library_path()
+            data = animux_library.load_library(path)
+            if data.pop(_text(item_id), None) is not None:
+                animux_library.atomic_write(path, data)
+        return _ok()
+    except Exception as exc:
+        return _error(exc)
+
+
+def _mark_watched(entry, episode, timestamp):
+    """The desktop `watch` logic (animux-library command_watch) on one entry."""
+    watched = [animux_library.clean_text(x) for x in entry.get("watched_episodes", [])
+               if animux_library.clean_text(x)]
+    if episode not in watched:
+        watched.append(episode)
+    entry["watched_episodes"] = sorted(watched, key=animux_library.episode_key)
+    entry["last_episode"] = episode
+    if entry.get("status") in (None, "watch_later", "dropped"):
+        entry["status"] = "watching"
+        entry["completed_at"] = None
+    if animux_library.totals_match(episode, entry.get("total_episodes")):
+        entry["status"] = "completed"
+        entry["completed_at"] = timestamp
+    entry["updated_at"] = timestamp
+
+
+def progress(item_id, title, lang, mode, episode, position_s, duration_s, total):
+    try:
+        position = _float(position_s)
+        duration = _float(duration_s)
+        args = _entry_args(item_id, title, lang, mode, total, episode)
+        key = animux_library.clean_text(episode)
+        if not key:
+            raise ValueError("episode is required")
+        watched = duration > 0 and position >= _WATCHED_FRACTION * duration
+        with _library_lock:
+            path = _library_path()
+            data = animux_library.load_library(path)
+            timestamp = animux_library.now()
+            entry = data.get(args.id)
+            if entry is None:
+                entry = data[args.id] = animux_library.new_entry(args, timestamp)
+            animux_library.update_metadata(entry, args)
+            entry["resume"] = {
+                "episode": key, "position_s": position,
+                "duration_s": duration, "updated_at": timestamp,
+            }
+            marks = entry.get("progress")
+            if not isinstance(marks, dict):
+                marks = entry["progress"] = {}
+            marks[key] = position
+            if watched:
+                _mark_watched(entry, key, timestamp)
+                marks.pop(key, None)
+            else:
+                entry["updated_at"] = timestamp
+            animux_library.atomic_write(path, data)
+            history = animux_library.load_library(_history_path())
+            history[args.id] = {
+                "id": args.id, "title": entry.get("title", ""), "episode": key,
+                "mode": entry.get("mode", ""), "language": entry.get("language", ""),
+                "updated_at": timestamp,
+            }
+            animux_library.atomic_write(_history_path(), history)
+        return _ok(entry=entry, watched=watched)
+    except Exception as exc:
+        return _error(exc)
+
+
+def history(limit):
+    try:
+        with _library_lock:
+            data = animux_library.load_library(_history_path())
+        items = sorted(data.values(), key=lambda item: item.get("updated_at") or "", reverse=True)
+        count = int(_float(limit))
+        return _ok(items=items[:count] if count > 0 else items)
     except Exception as exc:
         return _error(exc)
 
@@ -108,24 +413,39 @@ def proxy_stop():
 def _fetch_bytes(url, headers):
     request = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(request, timeout=15) as response:
-        return response.read()
+        body = response.read(_SUBTITLE_MAX_BYTES + 1)
+    if len(body) > _SUBTITLE_MAX_BYTES:
+        raise ValueError("subtítulo demasiado grande")
+    return body
 
 
-def subtitle(url, referer, origin, cache_dir):
+def subtitle(url, referer, origin, cache_dir=None):
     """Download a subtitle with the stream's headers; detect its real format."""
     try:
+        url = _text(url)
         headers = {"User-Agent": _USER_AGENT, "Accept": "*/*"}
         if referer:
-            headers["Referer"] = str(referer)
+            headers["Referer"] = _text(referer)
         if origin:
-            headers["Origin"] = str(origin)
-        body = _fetch_bytes(str(url), headers)
+            headers["Origin"] = _text(origin)
+        body = _fetch_bytes(url, headers)
+        if len(body) > _SUBTITLE_MAX_BYTES:
+            raise ValueError("subtítulo demasiado grande")
         head = body.lstrip(b"\xef\xbb\xbf \t\r\n")
         for mime, ext, pattern in _SUBTITLE_FORMATS:
             if pattern.match(head):
-                path = os.path.join(str(cache_dir), "subtitle" + ext)
-                with open(path, "wb") as handle:
-                    handle.write(body)
+                directory = _text(cache_dir) or _cache_dir
+                name = "sub-" + hashlib.sha1(url.encode("utf-8")).hexdigest()[:12] + ext
+                path = os.path.join(directory, name)
+                fd, temp = tempfile.mkstemp(prefix=".sub.", suffix=".tmp", dir=directory)
+                try:
+                    with os.fdopen(fd, "wb") as handle:
+                        handle.write(body)
+                    os.replace(temp, path)
+                except BaseException:
+                    if os.path.exists(temp):
+                        os.unlink(temp)
+                    raise
                 return _ok(path=path, mime=mime)
         return _error(ValueError("formato de subtítulo desconocido"))
     except Exception as exc:
