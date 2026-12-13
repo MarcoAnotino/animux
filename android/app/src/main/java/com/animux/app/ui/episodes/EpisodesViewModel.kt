@@ -8,6 +8,9 @@ import com.animux.app.data.Reply
 import com.animux.app.data.Resume
 import com.animux.app.data.ServerOption
 import com.animux.app.data.SourceOption
+import com.animux.app.data.downloads.DownloadKey
+import com.animux.app.data.downloads.DownloadsGateway
+import com.animux.app.data.downloads.DownloadsState
 import com.animux.app.data.libraryTotal
 import com.animux.app.ui.ContinuePoint
 import com.animux.app.ui.continuePoint
@@ -50,6 +53,11 @@ fun seguirTarget(cells: List<EpisodeCell>, entry: LibraryEntry?): String? = segu
 
 const val AUTO = "auto"
 
+enum class DownloadMark { QUEUED, ACTIVE, DONE, FAILED }
+
+/** A cell's download glyph; [percent] only for [DownloadMark.ACTIVE]. */
+data class DownloadBadge(val mark: DownloadMark, val percent: Int = 0)
+
 data class EpisodesState(
     val title: String,
     val mode: Mode,
@@ -73,6 +81,10 @@ data class EpisodesState(
     val actionError: String? = null,
     /** The last library read failed; the previous entry is kept. */
     val libraryError: String? = null,
+    /** Download glyph per episode number, this series and mode only. */
+    val downloads: Map<String, DownloadBadge> = emptyMap(),
+    /** One line after a download action ("4 episodios en cola"). */
+    val downloadStatus: String = "",
 ) {
     private val seguirPoint: ContinuePoint? get() = seguirPoint(episodes, entry)
     val seguir: String? get() = seguirPoint?.episode
@@ -87,6 +99,7 @@ class EpisodesViewModel(
     private val title: String,
     private val mode: Mode,
     dispatcher: CoroutineDispatcher,
+    private val downloadsGateway: DownloadsGateway = DownloadsGateway.NONE,
 ) : ViewModel() {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val _state = MutableStateFlow(EpisodesState(title, mode, status = "$ episodios · ${mode.label} · cargando…"))
@@ -97,7 +110,27 @@ class EpisodesViewModel(
     // Taps are serialized so each action reads the entry the previous one wrote.
     private val actions = Mutex()
 
-    init { retry() }
+    init {
+        retry()
+        scope.launch { downloadsGateway.state.collect { d -> _state.update { it.copy(downloads = badges(d)) } } }
+    }
+
+    private fun key(episode: String) = DownloadKey(id, mode, episode)
+
+    private fun badges(d: DownloadsState): Map<String, DownloadBadge> {
+        fun mine(k: DownloadKey) = k.seriesId == id && k.mode == mode
+        val out = mutableMapOf<String, DownloadBadge>()
+        d.queued.filter { mine(it.key) }.forEach {
+            out[it.key.episode] = DownloadBadge(if (it.failed) DownloadMark.FAILED else DownloadMark.QUEUED)
+        }
+        d.completed.mapNotNull(DownloadKey::parse).filter(::mine).forEach { out[it.episode] = DownloadBadge(DownloadMark.DONE) }
+        d.active?.let { a ->
+            DownloadKey.parse(a.id)?.takeIf(::mine)?.let {
+                out[it.episode] = DownloadBadge(DownloadMark.ACTIVE, a.percent.toInt().coerceIn(0, 100))
+            }
+        }
+        return out
+    }
 
     fun retry() {
         loadJob?.cancel()
@@ -200,6 +233,29 @@ class EpisodesViewModel(
                 is Reply.Err -> _state.update { it.copy(entry = entry, actionError = r.message) }
             }
         } }
+    }
+
+    fun downloadAll() = enqueue(_state.value.episodes.map { it.number })
+
+    fun downloadUnwatched() = enqueue(_state.value.episodes.filter { it.state != CellState.WATCHED }.map { it.number })
+
+    fun download(episode: String) = enqueue(listOf(episode))
+
+    fun deleteDownload(episode: String) = downloadsGateway.delete(listOf(key(episode).id))
+
+    fun retryDownload(episode: String) = downloadsGateway.retry(key(episode).id)
+
+    /** Already finished episodes are skipped; the queue itself skips ones already waiting. */
+    private fun enqueue(episodes: List<String>) {
+        val done = downloadsGateway.state.value.completed
+        val keys = episodes.distinct().map(::key).filterNot { it.id in done }
+        val added = if (keys.isEmpty()) 0 else downloadsGateway.enqueue(keys, mapOf(id to title))
+        val status = when (added) {
+            0 -> "ya descargados o en cola"
+            1 -> "1 episodio en cola"
+            else -> "$added episodios en cola"
+        }
+        _state.update { it.copy(downloadStatus = status) }
     }
 
     override fun onCleared() { scope.cancel() }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.animux.app.data.Settings
 import com.animux.app.ui.home.ModeChips
@@ -46,6 +48,9 @@ import java.time.LocalDate
 fun SettingsScreen(settings: Settings, vm: SettingsViewModel) {
     val mode by settings.mode.collectAsStateWithLifecycle()
     val ui by vm.state.collectAsStateWithLifecycle()
+    val mobileData by settings.mobileData.collectAsStateWithLifecycle()
+    val hd by settings.hdDownloads.collectAsStateWithLifecycle()
+    LifecycleStartEffect(vm) { vm.refreshSpace(); onStopOrDispose { } }
     val context = LocalContext.current
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.export { text ->
@@ -96,6 +101,25 @@ fun SettingsScreen(settings: Settings, vm: SettingsViewModel) {
             Text("Copia tu biblioteca e historial a un archivo, o recupéralos desde uno.", color = TextMuted, fontSize = 12.sp)
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("descargas", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            ToggleRow("descargar con datos móviles", mobileData, vm::setMobileData)
+            ToggleRow("descargas en 1080p", hd, vm::setHdDownloads)
+            Text("espacio usado: ${ui.spaceUsed}", color = TextSecondary, fontSize = 13.sp, modifier = Modifier.heightIn(min = 32.dp))
+            ActionRow("borrar todas las descargas  ›", enabled = !ui.confirmDeleteDownloads, onClick = vm::deleteAllDownloads)
+            if (ui.confirmDeleteDownloads) {
+                Text("borrar todos los episodios descargados?", color = TextPrimary, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    ActionRow("sí", enabled = true, onClick = vm::confirmDeleteAllDownloads)
+                    ActionRow("no", enabled = true, onClick = vm::cancelDeleteAllDownloads)
+                }
+            }
+            if (ui.downloadsStatus.isNotEmpty()) Text(ui.downloadsStatus, color = TextSecondary, fontSize = 12.sp)
+            Text(
+                "Sin datos móviles, las descargas esperan a una red Wi-Fi. Los episodios se guardan solo dentro de animux.",
+                color = TextMuted, fontSize = 12.sp,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("versión", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Text("animux $version", color = TextSecondary, fontSize = 13.sp)
         }
@@ -134,6 +158,18 @@ private fun ActionRow(label: String, enabled: Boolean, onClick: () -> Unit) {
         Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.CenterStart,
     ) { Text(label, color = if (enabled) Yellow else TextMuted, fontSize = 13.sp) }
+}
+
+@Composable
+private fun ToggleRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = on, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, color = TextSecondary, fontSize = 13.sp)
+        Text(if (on) "● sí" else "○ no", color = if (on) Yellow else TextMuted, fontSize = 13.sp)
+    }
 }
 
 /** Reads at most [limit] bytes, so a huge picked file cannot fill memory. */

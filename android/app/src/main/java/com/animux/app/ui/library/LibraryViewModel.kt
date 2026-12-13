@@ -3,7 +3,12 @@ package com.animux.app.ui.library
 import androidx.lifecycle.ViewModel
 import com.animux.app.data.AnimuxBackend
 import com.animux.app.data.LibraryEntry
+import com.animux.app.data.Mode
 import com.animux.app.data.Reply
+import com.animux.app.data.downloads.ActiveDownload
+import com.animux.app.data.downloads.DownloadedEpisode
+import com.animux.app.data.downloads.QueueEntry
+import com.animux.app.data.downloads.DownloadsGateway
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -23,10 +28,24 @@ enum class LibraryTab(val label: String, val status: String?, val empty: String)
     COMPLETADO("completado", "completed", "$ aún no has completado ningún anime"),
     FAVORITOS("favoritos", null, "$ aún no tienes favoritos"),
     ABANDONADO("abandonado", "dropped", "$ nada abandonado"),
+    DESCARGAS("descargas", null, "$ nada descargado · mantén presionado un episodio para descargarlo"),
 }
 
 /** The four statuses the sheet can move an entry to, with their tab labels. */
 val MOVE_TARGETS: List<LibraryTab> = LibraryTab.entries.filter { it.status != null }
+
+/** One series' finished downloads in one mode; [episodes] in numeric order. */
+fun groups(done: List<DownloadedEpisode>): List<DownloadGroup> =
+    done.groupBy { it.meta.seriesId to it.meta.mode }.map { (k, eps) ->
+        DownloadGroup(
+            k.first, eps.first().meta.seriesTitle.ifBlank { k.first }, k.second,
+            eps.map { it.meta.episode }.distinct()
+                .sortedWith(compareBy<String>({ it.toDoubleOrNull() ?: Double.MAX_VALUE }, { it })),
+            eps.sumOf { it.bytes },
+        )
+    }.sortedWith(compareBy<DownloadGroup>({ it.title.lowercase() }, { it.mode.ordinal }))
+
+data class DownloadGroup(val seriesId: String, val title: String, val mode: Mode, val episodes: List<String>, val bytes: Long)
 
 /**
  * Progress bar text. With a known total: [width] blocks, round(seen/total*width) filled, clamped.
@@ -48,9 +67,20 @@ data class LibraryState(
     val sheetId: String? = null,
     /** The sheet's eliminar button was tapped once. */
     val confirmDelete: Boolean = false,
+    val downloadGroups: List<DownloadGroup> = emptyList(),
+    /** The running download and what waits, for the block on top of the descargas tab. */
+    val downloadActive: ActiveDownload? = null,
+    val downloadQueue: List<QueueEntry> = emptyList(),
+    val downloadMessage: String? = null,
 ) {
-    private fun inTab(e: LibraryEntry, t: LibraryTab) = if (t.status == null) e.favorite else e.status == t.status
-    val counts: Map<LibraryTab, Int> get() = LibraryTab.entries.associateWith { t -> entries.count { inTab(it, t) } }
+    private fun inTab(e: LibraryEntry, t: LibraryTab) = when {
+        t == LibraryTab.DESCARGAS -> false
+        t.status == null -> e.favorite
+        else -> e.status == t.status
+    }
+    val counts: Map<LibraryTab, Int> get() = LibraryTab.entries.associateWith { t ->
+        if (t == LibraryTab.DESCARGAS) downloadGroups.sumOf { it.episodes.size } else entries.count { inTab(it, t) }
+    }
     val visible: List<LibraryEntry> get() = entries.filter { inTab(it, tab) }
     val sheetEntry: LibraryEntry? get() = sheetId?.let { id -> entries.firstOrNull { it.id == id } }
 }
@@ -58,6 +88,7 @@ data class LibraryState(
 class LibraryViewModel(
     private val backend: AnimuxBackend,
     dispatcher: CoroutineDispatcher,
+    private val downloads: DownloadsGateway = DownloadsGateway.NONE,
 ) : ViewModel() {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val _state = MutableStateFlow(LibraryState())
@@ -65,7 +96,24 @@ class LibraryViewModel(
     private var loadJob: Job? = null
     private val actions = Mutex()
 
-    init { refresh() }
+    init {
+        refresh()
+        // Downloads need no network: this tab works with the library read failing.
+        scope.launch {
+            var seen: Set<String>? = null
+            downloads.state.collect { d ->
+                // The index is read only when the finished set changes, not on every progress tick.
+                val groups = if (d.completed == seen) _state.value.downloadGroups else groups(downloads.completed())
+                seen = d.completed
+                _state.update {
+                    it.copy(
+                        downloadGroups = groups, downloadActive = d.active,
+                        downloadQueue = d.queued.filter { q -> q.key.id != d.active?.id }, downloadMessage = d.message,
+                    )
+                }
+            }
+        }
+    }
 
     /** One "all" read; also called when the screen returns to the foreground. */
     fun refresh() {
@@ -127,6 +175,20 @@ class LibraryViewModel(
     }
 
     private fun fail(message: String) = _state.update { it.copy(actionError = message, confirmDelete = false) }
+
+    /** Stops what is pending for the series in that mode, then removes its finished episodes. */
+    fun deleteDownloadedSeries(seriesId: String, mode: Mode) {
+        downloads.cancelSeries(seriesId, mode)
+        val ids = downloads.completed().map { it.meta }.filter { it.seriesId == seriesId && it.mode == mode }.map { it.key.id }
+        if (ids.isNotEmpty()) downloads.delete(ids)
+    }
+
+    fun deleteDownloadedEpisode(id: String) = downloads.delete(listOf(id))
+
+    /** Cancels one queued or running episode (same as deleting it: nothing of it is kept). */
+    fun cancelDownload(id: String) = downloads.delete(listOf(id))
+
+    fun retryDownload(id: String) = downloads.retry(id)
 
     override fun onCleared() { scope.cancel() }
 }

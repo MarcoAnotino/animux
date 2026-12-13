@@ -1,6 +1,10 @@
 package com.animux.app.ui.settings
 
 import com.animux.app.FakeBackend
+import com.animux.app.FakeDownloads
+import com.animux.app.FakeSettings
+import com.animux.app.data.Mode
+import com.animux.app.data.downloads.DownloadKey
 import com.animux.app.data.BackupCounts
 import com.animux.app.data.Reply
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -15,7 +19,9 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
-    private fun TestScope.vm(b: FakeBackend) = SettingsViewModel(b, StandardTestDispatcher(testScheduler))
+    private val settings = FakeSettings()
+    private fun TestScope.vm(b: FakeBackend, downloads: FakeDownloads = FakeDownloads()) =
+        SettingsViewModel(b, StandardTestDispatcher(testScheduler), downloads, settings)
 
     @Test fun exportWritesBackendTextToTheChosenDocument() = runTest {
         val b = FakeBackend().apply { backupExportReply = { Reply.Ok("{\"format\":\"animux-backup\"}") } }
@@ -76,5 +82,41 @@ class SettingsViewModelTest {
         assertNull(vm.state.value.pendingImport)
         assertEquals("archivo demasiado grande", vm.state.value.status)
         assertTrue(b.calls.none { it.startsWith("backupImport") })
+    }
+
+    @Test fun deleteAllAsksConfirmationThenDeletesEveryCompletedAndQueuedId() = runTest {
+        val downloads = FakeDownloads()
+        downloads.finish(DownloadKey("a1", Mode.SUB_ES, "1"))
+        downloads.enqueue(listOf(DownloadKey("a1", Mode.SUB_ES, "2")), emptyMap())
+        val vm = vm(FakeBackend(), downloads)
+        vm.deleteAllDownloads()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.confirmDeleteDownloads)
+        assertTrue(downloads.calls.isEmpty())
+        vm.confirmDeleteAllDownloads()
+        advanceUntilIdle()
+        assertEquals(listOf("delete:a1|SUB_ES|1,a1|SUB_ES|2"), downloads.calls)
+        assertEquals(false, vm.state.value.confirmDeleteDownloads)
+        assertEquals("descargas borradas", vm.state.value.downloadsStatus)
+    }
+
+    @Test fun spaceUsedIsShownInGigabytes() = runTest {
+        val downloads = FakeDownloads()
+        downloads.finish(DownloadKey("a1", Mode.SUB_ES, "1"), bytes = 1_250_000_000)
+        val vm = vm(FakeBackend(), downloads)
+        vm.refreshSpace()
+        assertEquals("1.3 GB", vm.state.value.spaceUsed)
+    }
+
+    @Test fun togglesPersistMobileDataAndHd() = runTest {
+        val vm = vm(FakeBackend())
+        assertEquals(false, settings.mobileData.value)
+        assertEquals(false, settings.hdDownloads.value)
+        vm.setMobileData(true)
+        vm.setHdDownloads(true)
+        assertEquals(true, settings.mobileData.value)
+        assertEquals(true, settings.hdDownloads.value)
+        vm.setMobileData(false)
+        assertEquals(false, settings.mobileData.value)
     }
 }

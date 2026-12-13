@@ -17,6 +17,10 @@ class AnimuxApplication : Application() {
     val settings: Settings by lazy { SharedPrefsSettings(this) }
     /** Created on first use from the main thread (UI or the downloads service). */
     val downloads: DownloadsRuntime by lazy {
-        DownloadsRuntime(this, backend, allowMobileData = { false }, hd = { false })
+        DownloadsRuntime(
+            this, backend,
+            allowMobileData = { settings.mobileData.value },
+            hd = { settings.hdDownloads.value },
+        )
     }
 }

@@ -29,7 +29,7 @@ class DownloadsRuntime(
     backend: AnimuxBackend,
     allowMobileData: () -> Boolean,
     hd: () -> Boolean,
-) : OfflineCatalog {
+) : OfflineCatalog, DownloadsGateway {
     private val app = context.applicationContext
     private val root = File(app.noBackupFilesDir, "downloads")
     private val subsDir = File(root, "subs")
@@ -44,7 +44,7 @@ class DownloadsRuntime(
         log = { if (BuildConfig.DEBUG) Log.i(TAG, it) },
     )
 
-    val state: StateFlow<DownloadsState> get() = worker.state
+    override val state: StateFlow<DownloadsState> get() = worker.state
 
     init {
         downloader.manager.addListener(object : DownloadManager.Listener {
@@ -55,21 +55,21 @@ class DownloadsRuntime(
     }
 
     /** Queues episodes and starts the service; returns how many were new. */
-    fun enqueue(keys: List<DownloadKey>, titles: Map<String, String>): Int {
+    override fun enqueue(keys: List<DownloadKey>, titles: Map<String, String>): Int {
         val added = queue.add(keys, titles)
         worker.refresh()
         if (added > 0) DownloadsService.start(app)
         return added
     }
 
-    fun retry(id: String) {
+    override fun retry(id: String) {
         queue.retry(id)
         worker.refresh()
         DownloadsService.start(app)
     }
 
     /** Stops the series' pending and running episodes; finished ones stay. */
-    fun cancelSeries(seriesId: String, mode: Mode) {
+    override fun cancelSeries(seriesId: String, mode: Mode) {
         val active = state.value.active?.id?.let(DownloadKey::parse)
         queue.removeSeries(seriesId, mode)
         if (active != null && active.seriesId == seriesId && active.mode == mode) downloader.remove(active.id)
@@ -85,7 +85,7 @@ class DownloadsRuntime(
     }
 
     /** Removes episodes entirely: queue entry, media bytes and copied subtitle. */
-    fun delete(ids: Collection<String>) {
+    override fun delete(ids: Collection<String>) {
         for (id in ids) {
             queue.remove(id)
             downloader.remove(id)
@@ -94,9 +94,11 @@ class DownloadsRuntime(
         worker.refresh()
     }
 
-    fun bytesUsed(): Long = downloader.bytesUsed() + (subsDir.listFiles()?.sumOf { it.length() } ?: 0L)
+    override fun bytesUsed(): Long = downloader.bytesUsed() + (subsDir.listFiles()?.sumOf { it.length() } ?: 0L)
 
     fun completedMetas(): List<DownloadMeta> = downloader.completedMetas()
+
+    override fun completed(): List<DownloadedEpisode> = downloader.completedEpisodes()
 
     /** Metadata of a finished download, or null when [id] is not downloaded. */
     override fun meta(id: String): DownloadMeta? =

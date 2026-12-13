@@ -208,6 +208,16 @@ class Media3Downloader(
         }
     }
 
+    /** Finished downloads with their metadata and size (unreadable metadata is skipped). */
+    fun completedEpisodes(): List<DownloadedEpisode> = buildList {
+        manager.downloadIndex.getDownloads(Download.STATE_COMPLETED).use { cursor ->
+            while (cursor.moveToNext()) {
+                val d = cursor.download
+                DownloadMeta.fromJson(d.request.data)?.let { add(DownloadedEpisode(it, d.bytesDownloaded)) }
+            }
+        }
+    }
+
     fun completedDownload(id: String): Download? =
         manager.downloadIndex.getDownload(id)?.takeIf { it.state == Download.STATE_COMPLETED }
 

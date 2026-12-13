@@ -11,6 +11,12 @@ interface Settings {
     val recents: StateFlow<List<String>>
     fun setMode(mode: Mode)
     fun addRecent(query: String)
+    /** Downloads may use mobile data (default: Wi-Fi only). */
+    val mobileData: StateFlow<Boolean>
+    /** Downloads cap at 1080p instead of 720p. */
+    val hdDownloads: StateFlow<Boolean>
+    fun setMobileData(on: Boolean)
+    fun setHdDownloads(on: Boolean)
 
     companion object {
         const val MAX_RECENTS = 8
@@ -44,11 +50,28 @@ class SharedPrefsSettings(context: Context) : Settings {
         _recents.value = next
     }
 
+    private val _mobileData = MutableStateFlow(prefs.getBoolean(KEY_MOBILE_DATA, false))
+    private val _hd = MutableStateFlow(prefs.getBoolean(KEY_HD, false))
+    override val mobileData: StateFlow<Boolean> = _mobileData
+    override val hdDownloads: StateFlow<Boolean> = _hd
+
+    override fun setMobileData(on: Boolean) {
+        prefs.edit().putBoolean(KEY_MOBILE_DATA, on).apply()
+        _mobileData.value = on
+    }
+
+    override fun setHdDownloads(on: Boolean) {
+        prefs.edit().putBoolean(KEY_HD, on).apply()
+        _hd.value = on
+    }
+
     private fun readRecents() =
         prefs.getString(KEY_RECENTS, "").orEmpty().split("\n").filter { it.isNotBlank() }.take(Settings.MAX_RECENTS)
 
     private companion object {
         const val KEY_MODE = "mode"
         const val KEY_RECENTS = "recents"
+        const val KEY_MOBILE_DATA = "downloads_mobile_data"
+        const val KEY_HD = "downloads_hd"
     }
 }

@@ -3,6 +3,7 @@ package com.animux.app.ui
 import android.net.Uri
 import android.util.Log
 import com.animux.app.AnimuxApplication
+import com.animux.app.data.downloads.DownloadsRuntime
 import com.animux.app.BuildConfig
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -178,14 +179,20 @@ fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, settings: Sett
             SearchScreen(vm, onOpen = { id, title, mode -> nav.navigate(Routes.episodes(id, title, mode)) })
         }
         composable(Routes.BIBLIOTECA) {
+            val downloads = downloads()
             val vm: LibraryViewModel = viewModel(factory = viewModelFactory {
-                initializer { LibraryViewModel(backend, Dispatchers.Main.immediate) }
+                initializer { LibraryViewModel(backend, Dispatchers.Main.immediate, downloads) }
             })
-            LibraryScreen(vm, onOpen = { id, title, mode -> nav.navigate(Routes.episodes(id, title, mode)) })
+            LibraryScreen(
+                vm,
+                onOpen = { id, title, mode -> nav.navigate(Routes.episodes(id, title, mode)) },
+                onPlay = { id, title, mode, episode -> nav.navigate(Routes.player(id, episode, title, mode, "auto", "auto")) },
+            )
         }
         composable(Routes.AJUSTES) {
+            val downloads = downloads()
             val vm: SettingsViewModel = viewModel(factory = viewModelFactory {
-                initializer { SettingsViewModel(backend, Dispatchers.Main.immediate) }
+                initializer { SettingsViewModel(backend, Dispatchers.Main.immediate, downloads, settings) }
             })
             SettingsScreen(settings, vm)
         }
@@ -196,8 +203,9 @@ fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, settings: Sett
                 val id = args?.getString("id").orEmpty()
                 val title = args?.getString("title").orEmpty()
                 val mode = Mode.fromName(args?.getString("mode"))
+                val downloads = downloads()
                 val vm: EpisodesViewModel = viewModel(factory = viewModelFactory {
-                    initializer { EpisodesViewModel(backend, id, title, mode, Dispatchers.Main.immediate) }
+                    initializer { EpisodesViewModel(backend, id, title, mode, Dispatchers.Main.immediate, downloads) }
                 })
                 EpisodesScreen(
                     vm,
@@ -268,3 +276,7 @@ private fun isOnline(context: android.content.Context): Boolean {
     val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
     return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
 }
+
+/** The process-wide downloads runtime (created on the main thread, on first use). */
+@Composable
+private fun downloads(): DownloadsRuntime = (LocalContext.current.applicationContext as AnimuxApplication).downloads
