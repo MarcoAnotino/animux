@@ -31,8 +31,9 @@
 - **Aceptación:** sin avisos conocidos para las versiones instaladas.
 - **Estado (2026-12-13):** hecho en Python 3.13 y 3.12 (`yt-dlp 2026.12.12` y `urllib3 2.8.0`; OSV sin avisos; `pip check` sin conflictos; suite de Python igual que antes: 257 pruebas y solo la falla preexistente de AniDB). Falta:
   - `brew upgrade yt-dlp` (su copia de urllib3 es la 2.7.0);
-  - las versiones mínimas en el README;
-  - la prueba de reproducción con mpv.
+  - las versiones mínimas en el README.
+
+  Reproducción verificada después de la actualización: mpv con `--tls-verify=yes` reprodujo sub en (Miruro), sub es (JKAnime) y dub es (AnimeAV1/mp4upload). Un primer intento de dub es falló porque mp4upload devolvía `504 Gateway Timeout` incluso con `curl`; era una falla del proveedor, no de la actualización.
 
 ### P2 — Cadena de suministro
 
