@@ -76,6 +76,13 @@ class SearchViewModel(
         if (immediate) search() else searchJob = scope.launch { delay(DEBOUNCE_MS); runSearch() }
     }
 
+    /** Search [title] at once, as if typed (Inicio's airing / trending / upcoming rows). Blank or repeated: nothing. */
+    fun presearch(title: String) {
+        val query = title.trim()
+        if (query.isEmpty() || query == _state.value.query) return
+        onQuery(query, immediate = true)
+    }
+
     fun retry() { if (_state.value.query.isNotBlank()) search() }
 
     fun retryPreview() = loadPreview()

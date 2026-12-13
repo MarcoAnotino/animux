@@ -20,7 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -161,6 +165,9 @@ fun NavHostController.navigateTab(route: String) {
 
 @Composable
 fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, settings: Settings, modifier: Modifier = Modifier) {
+    // A title Inicio asked Buscar to search; Buscar takes it once. Not a route argument: tabs restore
+    // their saved state, which could bring back an older query instead.
+    var pendingSearch by rememberSaveable { mutableStateOf<String?>(null) }
     NavHost(nav, startDestination = Routes.INICIO, modifier = modifier) {
         composable(Routes.INICIO) {
             val vm: HomeViewModel = viewModel(factory = viewModelFactory {
@@ -170,12 +177,18 @@ fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, settings: Sett
                 vm,
                 onSearch = { nav.navigateTab(Routes.BUSCAR) },
                 onOpen = { id, title, mode -> nav.navigate(Routes.episodes(id, title, mode)) },
+                onPlay = { id, episode, title, mode -> nav.navigate(Routes.player(id, episode, title, mode)) },
+                onSearchTitle = { title -> pendingSearch = title; nav.navigateTab(Routes.BUSCAR) },
+                onLibrary = { nav.navigateTab(Routes.BIBLIOTECA) },
             )
         }
         composable(Routes.BUSCAR) {
             val vm: SearchViewModel = viewModel(factory = viewModelFactory {
                 initializer { SearchViewModel(backend, settings, Dispatchers.Main.immediate) }
             })
+            LaunchedEffect(pendingSearch) {
+                pendingSearch?.let { vm.presearch(it); pendingSearch = null }
+            }
             SearchScreen(vm, onOpen = { id, title, mode -> nav.navigate(Routes.episodes(id, title, mode)) })
         }
         composable(Routes.BIBLIOTECA) {

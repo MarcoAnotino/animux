@@ -169,4 +169,19 @@ class SearchViewModelTest {
         vm.onQuery("frieren"); advanceTimeBy(351)
         assertEquals(PreviewStatus.LOADING, vm.state.value.preview)
     }
+
+    @Test fun presearchRunsOnceAndSkipsBlank() = runTest {
+        val backend = FakeBackend()
+        val vm = vm(backend)
+        vm.presearch("")
+        vm.presearch("   ")
+        advanceUntilIdle()
+        assertEquals(0, backend.searchCalls.size)
+        vm.presearch("Kyoufu Collector")
+        advanceUntilIdle()
+        vm.presearch("Kyoufu Collector")
+        advanceUntilIdle()
+        assertEquals(listOf("Kyoufu Collector"), backend.searchCalls.map { it.first })
+        assertEquals("Kyoufu Collector", vm.state.value.query)
+    }
 }
