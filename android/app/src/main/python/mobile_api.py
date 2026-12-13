@@ -305,23 +305,6 @@ def library_remove(item_id):
         return _error(exc)
 
 
-def _mark_watched(entry, episode, timestamp):
-    """The desktop `watch` logic (animux-library command_watch) on one entry."""
-    watched = [animux_library.clean_text(x) for x in entry.get("watched_episodes", [])
-               if animux_library.clean_text(x)]
-    if episode not in watched:
-        watched.append(episode)
-    entry["watched_episodes"] = sorted(watched, key=animux_library.episode_key)
-    entry["last_episode"] = episode
-    if entry.get("status") in (None, "watch_later", "dropped"):
-        entry["status"] = "watching"
-        entry["completed_at"] = None
-    if animux_library.totals_match(episode, entry.get("total_episodes")):
-        entry["status"] = "completed"
-        entry["completed_at"] = timestamp
-    entry["updated_at"] = timestamp
-
-
 def progress(item_id, title, lang, mode, episode, position_s, duration_s, total):
     try:
         position = _float(position_s)
@@ -348,7 +331,7 @@ def progress(item_id, title, lang, mode, episode, position_s, duration_s, total)
                 marks = entry["progress"] = {}
             marks[key] = position
             if watched:
-                _mark_watched(entry, key, timestamp)
+                animux_library.apply_watch(entry, key, timestamp)
                 marks.pop(key, None)
             else:
                 entry["updated_at"] = timestamp

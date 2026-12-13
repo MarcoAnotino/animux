@@ -209,15 +209,7 @@ def command_remove(args: argparse.Namespace, path: Path) -> None:
         atomic_write(path, data)
 
 
-def command_watch(args: argparse.Namespace, path: Path) -> None:
-    data = load_library(path)
-    timestamp = now()
-    entry = data.get(args.id)
-    if entry is None:
-        entry = new_entry(args, timestamp)
-        data[args.id] = entry
-    update_metadata(entry, args)
-    episode = clean_text(args.episode)
+def apply_watch(entry: dict[str, Any], episode: str, timestamp: str) -> None:
     watched = [clean_text(item) for item in entry.get("watched_episodes", []) if clean_text(item)]
     if episode not in watched:
         watched.append(episode)
@@ -230,6 +222,17 @@ def command_watch(args: argparse.Namespace, path: Path) -> None:
         entry["status"] = "completed"
         entry["completed_at"] = timestamp
     entry["updated_at"] = timestamp
+
+
+def command_watch(args: argparse.Namespace, path: Path) -> None:
+    data = load_library(path)
+    timestamp = now()
+    entry = data.get(args.id)
+    if entry is None:
+        entry = new_entry(args, timestamp)
+        data[args.id] = entry
+    update_metadata(entry, args)
+    apply_watch(entry, clean_text(args.episode), timestamp)
     atomic_write(path, data)
 
 
