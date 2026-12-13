@@ -85,6 +85,7 @@ cache_provider_for_id() {
         gogoanime:*) printf '%s' gogoanime ;;
         anidb:*) printf '%s' anidb ;;
         anizone:*) printf '%s' anizone ;;
+        miruro:*) printf '%s' miruro ;;
         *) printf '%s' "$provider" ;;
     esac
 }
@@ -1538,7 +1539,7 @@ provider_label() {
             case "$sub_lang:$mode" in
                 es:dub) printf "MonosChinos → AnimeFLV → AnimeAV1" ;;
                 es:*) printf "JKanime → AnimeFLV → AnimeFenix → TioAnime → AnimeAV1" ;;
-                en:*) printf "AniZone → Gogoanime" ;;
+                en:*) printf "Miruro → AniZone → Gogoanime" ;;
             esac
             ;;
         *) printf "%s" "$provider" ;;
@@ -1780,7 +1781,7 @@ doctor_info() {
     doctor_check_command curl required
     doctor_check_command perl required
     doctor_check_command openssl required
-    printf '%-18s %s\n' "English API" "AniZone → Gogoanime"
+    printf '%-18s %s\n' "English API" "Miruro → AniZone → Gogoanime"
     if _animux_doctor_browser_curl="$(find_animux_browser_curl 2>/dev/null)" &&
         [ -n "$_animux_doctor_browser_curl" ]; then
         printf '%-18s %s\n' "AniDB TLS" "${_animux_doctor_browser_curl##*/}"
@@ -3238,7 +3239,7 @@ get_filemoon_links() {
 
 is_python_extractor_id() {
     case "$1" in
-        jkanime:* | animeflv:* | animeav1:* | animefenix:* | tioanime:* | monoschino:* | gogoanime:* | anidb:* | anizone:* | *jkanime.net* | *animeflv.* | *animeav1.com* | *animefenix2.tv* | *tioanime.com* | *monoschino2.com* | *gogoanime.by* | *gogoanime.or.at* | *anidb.app/anime/* | *anizone.to/anime/*) return 0 ;;
+        jkanime:* | animeflv:* | animeav1:* | animefenix:* | tioanime:* | monoschino:* | gogoanime:* | anidb:* | anizone:* | miruro:* | *jkanime.net* | *animeflv.* | *animeav1.com* | *animefenix2.tv* | *tioanime.com* | *monoschino2.com* | *gogoanime.by* | *gogoanime.or.at* | *anidb.app/anime/* | *anizone.to/anime/* | *miruro.cx/watch/*) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -3257,7 +3258,7 @@ route_provider_for_id() {
             provider="python-extractor"
             sub_lang="en"
             ;;
-        anizone:* | *anizone.to/anime/*)
+        anizone:* | *anizone.to/anime/* | miruro:* | *miruro.cx/watch/*)
             provider="python-extractor"
             sub_lang="en"
             ;;
@@ -3565,7 +3566,7 @@ list_current_episode_servers() {
     _animux_server_source="${current_server_source:-$active_source}"
     if [ "$_animux_server_source" = "auto" ]; then
         case "$id" in
-            jkanime:* | animeflv:* | animefenix:* | tioanime:* | animeav1:* | monoschino:* | gogoanime:* | anidb:* | anizone:*)
+            jkanime:* | animeflv:* | animefenix:* | tioanime:* | animeav1:* | monoschino:* | gogoanime:* | anidb:* | anizone:* | miruro:*)
                 _animux_server_source="${id%%:*}"
                 ;;
             *)
@@ -3576,7 +3577,7 @@ list_current_episode_servers() {
     fi
     case "$_animux_server_source" in
         auto | allanime | '') return 1 ;;
-        gogoanime | anidb | anizone) _animux_server_lang="en" ;;
+        gogoanime | anidb | anizone | miruro) _animux_server_lang="en" ;;
     esac
     if [ "$mode" = "dub" ]; then
         "$animux_anime_extractor" servers --lang "$_animux_server_lang" \
@@ -3621,7 +3622,7 @@ get_episode_url() {
             die "Internal anime extractor helper not found. Reinstall animux or set ANIMUX_LIBEXEC_DIR."
         extractor_title="$(clean_display_title "$title")"
         extractor_lang="$sub_lang"
-        case "$id" in gogoanime:* | anidb:* | anizone:*) extractor_lang="en" ;; esac
+        case "$id" in gogoanime:* | anidb:* | anizone:* | miruro:*) extractor_lang="en" ;; esac
         if ! python_extractor_stream "$id" "$extractor_lang" "$extractor_title"; then
             if [ "$active_server" != "auto" ] ||
                 [ "${recoverable_resolution:-0}" = "1" ]; then
@@ -4177,7 +4178,7 @@ episodes_list_uncached() {
     esac
     if [ "$provider" = "python-extractor" ] || is_python_extractor_id "$1"; then
         extractor_lang="$sub_lang"
-        case "$1" in gogoanime:* | anidb:* | anizone:*) extractor_lang="en" ;; esac
+        case "$1" in gogoanime:* | anidb:* | anizone:* | miruro:*) extractor_lang="en" ;; esac
         if [ "$mode" = "dub" ]; then
             "$animux_anime_extractor" episodes --lang "$extractor_lang" --dub "$1"
         else
@@ -5161,7 +5162,7 @@ while [ $# -gt 0 ]; do
         -P | --provider)
             [ $# -lt 2 ] && die "missing argument for --provider!"
             case "$2" in
-                jkanime | animeflv | animefenix | tioanime | animeav1 | monoschino | gogoanime | anidb | anizone)
+                jkanime | animeflv | animefenix | tioanime | animeav1 | monoschino | gogoanime | anidb | anizone | miruro)
                     configured_source="$2"
                     active_source="$configured_source"
                     provider="python-extractor"
@@ -5202,7 +5203,7 @@ case "$configured_server" in
 esac
 
 case "$configured_source" in
-    auto | jkanime | animeflv | animefenix | tioanime | animeav1 | monoschino | gogoanime | anidb | anizone) ;;
+    auto | jkanime | animeflv | animefenix | tioanime | animeav1 | monoschino | gogoanime | anidb | anizone | miruro) ;;
     *) die "Invalid source id: $configured_source" ;;
 esac
 case "$stream_profile" in

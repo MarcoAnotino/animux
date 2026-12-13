@@ -69,14 +69,19 @@ Animux automatically chooses the best internal source based on the selected mode
 
 ### English subtitles
 
-English mode uses AniZone as the primary provider for both subtitles and
-English dub; it exposes a VARYG HLS player, English softsubs, and multi-audio
-tracks. Gogoanime remains the fallback when AniZone has no usable result or
-stream.
+English mode uses Miruro (`miruro.cx`) first for both subtitles and English
+dub: it serves HLS streams with English `.vtt` softsubs without a browser
+challenge. Subtitled episodes prefer softsub servers, then hardsub servers;
+servers that do not answer are skipped. AniZone (VARYG HLS, English softsubs,
+multi-audio) is the second source, and Gogoanime the last fallback.
 
 ```text
-English subtitles/dub → AniZone → Gogoanime
+English subtitles/dub → Miruro → AniZone → Gogoanime
 ```
+
+Some Miruro servers require an exact `Origin` header and others reject any
+`Origin`; Animux forwards it to mpv, IINA and the prefetch proxy only when the
+server asks for it.
 
 AniDB (`anidb.app`) shut down in December 2026 and now redirects every page to
 an app landing page, so it is no longer queried. Saved `anidb:` entries in

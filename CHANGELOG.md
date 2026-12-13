@@ -6,6 +6,9 @@
 Upstream base: pystardust/ani-cli
 
 ### Added
+- **Miruro as the first English source** — `miruro.cx` serves HLS with English
+  `.vtt` softsubs and English dub without a browser challenge. English routing
+  is now Miruro → AniZone → Gogoanime; IDs are `miruro:<id>`.
 - **Smooth playback on slow CDNs** — HLS streams play in mpv/IINA through a
   local prefetch proxy (`anime-extractor hls-proxy`) that downloads upcoming
   segments in parallel; measured ~4x faster on a throttled AniZone CDN with
@@ -16,6 +19,9 @@ Upstream base: pystardust/ani-cli
   `ANIMUX_SPEED_CHECK=0` disables it.
 
 ### Changed
+- **Origin header is explicit** — the prefetch proxy no longer derives `Origin`
+  from the `Referer`; sources pass it (`origin >` in extractor output) and it
+  reaches the speed probe, the proxy, mpv and IINA only when set.
 - **Large player buffer by default** — the default and stable profiles now give
   mpv and IINA (previously mpv only, stable only) a 10-minute / 512 MiB
   read-ahead buffer and wait for 5 s of buffer before resuming after a stall.
