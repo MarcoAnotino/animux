@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Animux" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#131118</item>
+        <item name="android:statusBarColor">#131118</item>
+        <item name="android:navigationBarColor">#16131B</item>
+    </style>
+</resources>

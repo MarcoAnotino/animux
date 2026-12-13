@@ -2,9 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="Animux spike"
+        android:label="Animux"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.Animux">
         <activity
             android:name=".MainActivity"
             android:exported="true"

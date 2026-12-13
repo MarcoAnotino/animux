@@ -1,0 +1,172 @@
+package com.animux.app.ui
+
+import android.net.Uri
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.navArgument
+import com.animux.app.data.AnimuxBackend
+import com.animux.app.data.Mode
+import com.animux.app.ui.theme.Cyan
+import com.animux.app.ui.theme.Lines
+import com.animux.app.ui.theme.SurfaceBar
+
+object Routes {
+    const val INICIO = "inicio"
+    const val BUSCAR = "buscar"
+    const val BIBLIOTECA = "biblioteca"
+    const val AJUSTES = "ajustes"
+    const val EPISODES = "episodes/{id}?title={title}&mode={mode}"
+    const val PLAYER = "player/{id}/{episode}?title={title}&mode={mode}&source={source}&server={server}"
+
+    fun episodes(id: String, title: String, mode: Mode) =
+        "episodes/${Uri.encode(id)}?title=${Uri.encode(title)}&mode=${Uri.encode(mode.name)}"
+
+    fun player(
+        id: String, episode: String, title: String, mode: Mode,
+        source: String = "auto", server: String = "auto",
+    ) = "player/${Uri.encode(id)}/${Uri.encode(episode)}?title=${Uri.encode(title)}" +
+        "&mode=${Uri.encode(mode.name)}&source=${Uri.encode(source)}&server=${Uri.encode(server)}"
+}
+
+/** Route arguments arrive already URL-decoded by Navigation; Uri.decode keeps the contract explicit and idempotent for ids without '%'. */
+fun String?.routeArg(default: String = ""): String = this?.let(Uri::decode) ?: default
+
+private class Tab(val route: String, val label: String, val icon: DrawScope.(Color) -> Unit)
+
+private val tabs = listOf(
+    Tab(Routes.INICIO, "inicio") { c -> // house
+        val p = Path().apply {
+            moveTo(s(4f), s(11f)); lineTo(s(12f), s(5f)); lineTo(s(20f), s(11f))
+            lineTo(s(20f), s(19f)); lineTo(s(4f), s(19f)); close()
+        }
+        drawPath(p, c, style = stroke())
+    },
+    Tab(Routes.BUSCAR, "buscar") { c -> // magnifier
+        drawCircle(c, radius = s(6f), center = Offset(s(11f), s(11f)), style = stroke())
+        drawLine(c, Offset(s(16f), s(16f)), Offset(s(20f), s(20f)), strokeWidth = sw(), cap = StrokeCap.Round)
+    },
+    Tab(Routes.BIBLIOTECA, "biblioteca") { c -> // books
+        drawRect(c, Offset(s(5f), s(4f)), Size(s(4f), s(16f)), style = stroke())
+        drawRect(c, Offset(s(11f), s(4f)), Size(s(4f), s(16f)), style = stroke())
+        val p = Path().apply {
+            moveTo(s(17f), s(5f)); lineTo(s(20f), s(6f)); lineTo(s(17f), s(20f)); lineTo(s(14f), s(19f)); close()
+        }
+        drawPath(p, c, style = stroke())
+    },
+    Tab(Routes.AJUSTES, "ajustes") { c -> // sun-like gear
+        drawCircle(c, radius = s(3f), center = Offset(s(12f), s(12f)), style = stroke())
+        for ((x1, y1, x2, y2) in listOf(
+            listOf(12f, 3f, 12f, 6f), listOf(12f, 18f, 12f, 21f),
+            listOf(3f, 12f, 6f, 12f), listOf(18f, 12f, 21f, 12f),
+        )) drawLine(c, Offset(s(x1), s(y1)), Offset(s(x2), s(y2)), strokeWidth = sw(), cap = StrokeCap.Round)
+    },
+)
+
+// Icons are authored on a 24-unit grid (as in the mockup) and scaled to the canvas.
+private fun DrawScope.s(v: Float) = v * size.width / 24f
+private fun DrawScope.sw() = s(1.8f)
+private fun DrawScope.stroke() = Stroke(width = sw())
+
+@Composable
+fun BottomBar(nav: NavHostController) {
+    val backStack by nav.currentBackStackEntryAsState()
+    val current = backStack?.destination?.route
+    val selected = tabs.firstOrNull { it.route == current }?.route
+    // Hide on sub-screens (episodes, player): they are reached from a tab.
+    if (selected == null) return
+    Column(Modifier.background(SurfaceBar)) {
+        androidx.compose.material3.HorizontalDivider(color = Lines)
+        Row(Modifier.navigationBarsPadding().height(72.dp).fillMaxWidth()) {
+            tabs.forEach { tab ->
+                val color = if (tab.route == selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant
+                Column(
+                    Modifier.weight(1f).fillMaxSize().clickable {
+                        nav.navigate(tab.route) {
+                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                ) {
+                    Canvas(Modifier.size(22.dp)) {
+                        tab.icon(this, color)
+                    }
+                    Text(tab.label, color = color, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, modifier: Modifier = Modifier) {
+    NavHost(nav, startDestination = Routes.INICIO, modifier = modifier) {
+        composable(Routes.INICIO) { Placeholder("inicio") }
+        composable(Routes.BUSCAR) { Placeholder("buscar") }
+        composable(Routes.BIBLIOTECA) { Placeholder("biblioteca") }
+        composable(Routes.AJUSTES) { Placeholder("ajustes") }
+        composable(
+            Routes.EPISODES,
+            arguments = listOf(
+                navArgument("id") { type = NavType.StringType },
+                navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                navArgument("mode") { type = NavType.StringType; defaultValue = Mode.SUB_ES.name },
+            ),
+        ) { entry ->
+            Placeholder("episodios ${entry.arguments?.getString("id").routeArg()}")
+        }
+        composable(
+            Routes.PLAYER,
+            arguments = listOf(
+                navArgument("id") { type = NavType.StringType },
+                navArgument("episode") { type = NavType.StringType },
+                navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                navArgument("mode") { type = NavType.StringType; defaultValue = Mode.SUB_ES.name },
+                navArgument("source") { type = NavType.StringType; defaultValue = "auto" },
+                navArgument("server") { type = NavType.StringType; defaultValue = "auto" },
+            ),
+        ) { entry ->
+            Placeholder("reproductor ${entry.arguments?.getString("episode").routeArg()}")
+        }
+    }
+}
+
+@Composable
+private fun Placeholder(name: String) {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("$ $name", color = Cyan, style = MaterialTheme.typography.bodyLarge)
+    }
+}

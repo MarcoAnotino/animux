@@ -5,18 +5,18 @@ plugins {
 }
 
 android {
-    namespace = "com.animux.spike"
+    namespace = "com.animux.app"
     // Compose BOM 2026.12 needs to compile against 37.1; targetSdk stays 35.
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
-        applicationId = "com.animux.spike"
+        applicationId = "com.animux.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.0.1-spike"
+        versionName = "0.1.0"
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -65,4 +65,14 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+    implementation("androidx.navigation:navigation-compose:2.10.2")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    implementation("io.coil-kt.coil3:coil-compose:3.7.0")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20260814")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
 }
