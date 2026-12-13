@@ -5,9 +5,12 @@ import com.animux.app.data.AnimuxBackend
 import com.animux.app.data.LibraryEntry
 import com.animux.app.data.Mode
 import com.animux.app.data.Reply
+import com.animux.app.data.Resume
 import com.animux.app.data.ServerOption
 import com.animux.app.data.SourceOption
 import com.animux.app.data.libraryTotal
+import com.animux.app.ui.ContinuePoint
+import com.animux.app.ui.continuePoint
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -38,9 +41,12 @@ fun cells(numbers: List<String>, entry: LibraryEntry?): List<EpisodeCell> =
         )
     }
 
-/** Episode the "seguir" button opens: the resume episode, else the first unseen one. */
-fun seguirTarget(cells: List<EpisodeCell>, entry: LibraryEntry?): String? =
-    entry?.resume?.episode?.takeIf { it.isNotEmpty() } ?: cells.firstOrNull { it.state == CellState.NEW }?.number
+/** Where the "seguir" button goes; see [continuePoint]. Without a loaded grid the list is unknown. */
+fun seguirPoint(cells: List<EpisodeCell>, entry: LibraryEntry?): ContinuePoint? =
+    continuePoint(entry, cells.map { it.number }.takeIf { it.isNotEmpty() })
+
+/** Episode the "seguir" button opens, or null for no button. */
+fun seguirTarget(cells: List<EpisodeCell>, entry: LibraryEntry?): String? = seguirPoint(cells, entry)?.episode
 
 const val AUTO = "auto"
 
@@ -68,7 +74,10 @@ data class EpisodesState(
     /** The last library read failed; the previous entry is kept. */
     val libraryError: String? = null,
 ) {
-    val seguir: String? get() = seguirTarget(episodes, entry)
+    private val seguirPoint: ContinuePoint? get() = seguirPoint(episodes, entry)
+    val seguir: String? get() = seguirPoint?.episode
+    /** Non-null only when "seguir" reopens an unfinished episode: its time goes on the button. */
+    val seguirResume: Resume? get() = seguirPoint?.resume
     val watchedCount: Int get() = episodes.count { it.state == CellState.WATCHED }
 }
 

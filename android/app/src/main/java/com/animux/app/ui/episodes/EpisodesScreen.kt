@@ -138,7 +138,7 @@ fun EpisodesScreen(
         }
         val target = s.seguir
         if (target != null) full {
-            val resume = s.entry?.resume?.takeIf { it.episode == target }
+            val resume = s.seguirResume
             Box(
                 Modifier.padding(top = 16.dp).fillMaxWidth().height(52.dp).background(Accent, RoundedCornerShape(6.dp))
                     .clickable(role = Role.Button) { onPlay(target, s.selectedSource, s.selectedServer) },

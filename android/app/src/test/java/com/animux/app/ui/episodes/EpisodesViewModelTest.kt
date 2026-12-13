@@ -53,6 +53,26 @@ class EpisodesViewModelTest {
         assertNull(seguirTarget(emptyList(), null))
     }
 
+    @Test fun seguirSkipsAFinishedResumeAndShowsNoTime() = runTest {
+        val b = FakeBackend()
+        b.episodesReply = { _, _, _ -> Reply.Ok(listOf("1", "2", "3")) }
+        // Quit during ep 2's credits: resume still names ep 2 at 95 %.
+        b.libraryReply = { Reply.Ok(listOf(entry("a1", resume = Resume("2", 1330.0, 1400.0), watched = listOf("1", "2")))) }
+        val vm = vm(b); advanceUntilIdle()
+        assertEquals("3", vm.state.value.seguir)
+        assertNull(vm.state.value.seguirResume)
+    }
+
+    @Test fun seguirKeepsAnUnfinishedResumeAndItsTime() = runTest {
+        val b = FakeBackend()
+        b.episodesReply = { _, _, _ -> Reply.Ok(listOf("1", "2", "3")) }
+        val r = Resume("2", 842.0, 1400.0)
+        b.libraryReply = { Reply.Ok(listOf(entry("a1", resume = r, watched = listOf("1")))) }
+        val vm = vm(b); advanceUntilIdle()
+        assertEquals("2", vm.state.value.seguir)
+        assertEquals(r, vm.state.value.seguirResume)
+    }
+
     @Test fun loadsEpisodesAndEntry() = runTest {
         val b = FakeBackend()
         b.episodesReply = { _, _, _ -> Reply.Ok(listOf("1", "2", "12.5")) }

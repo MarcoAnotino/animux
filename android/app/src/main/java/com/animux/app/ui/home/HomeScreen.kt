@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.animux.app.data.LibraryEntry
+import com.animux.app.ui.ContinuePoint
 import com.animux.app.data.Mode
 import com.animux.app.ui.ErrorLine
 import com.animux.app.ui.StatusLine
@@ -91,7 +92,7 @@ fun HomeScreen(
             item {
                 Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 26.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Heading("$ continuar")
-                    ContinueCard(entry) { onOpen(entry.id, entry.title, Mode.of(entry.language, entry.mode)) }
+                    ContinueCard(entry, state.continuePoint) { onOpen(entry.id, entry.title, Mode.of(entry.language, entry.mode)) }
                 }
             }
         }
@@ -165,8 +166,12 @@ internal fun clock(seconds: Double): String {
 }
 
 @Composable
-private fun ContinueCard(entry: LibraryEntry, onClick: () -> Unit) {
-    val resume = entry.resume ?: return
+private fun ContinueCard(entry: LibraryEntry, point: ContinuePoint?, onClick: () -> Unit) {
+    val last = entry.resume ?: return
+    // An unfinished resume shows its bar and time; a finished one points at the next episode (or,
+    // when that is not knowable without the list, just the show) with no time.
+    val resume = point?.resume
+    val episode = point?.episode
     val mode = Mode.of(entry.language, entry.mode)
     Column(
         Modifier.fillMaxWidth().border(BorderStroke(1.dp, Lines), RoundedCornerShape(8.dp))
@@ -175,15 +180,24 @@ private fun ContinueCard(entry: LibraryEntry, onClick: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
             Text(entry.title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(
-                "ep ${resume.episode}" + (entry.totalEpisodes?.let { " / $it" } ?: ""),
+            if (episode != null) Text(
+                "ep $episode" + (entry.totalEpisodes?.let { " / $it" } ?: ""),
                 color = TextMuted, fontSize = 12.sp, maxLines = 1,
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(progressBar(resume.positionS, resume.durationS), color = Accent, fontSize = 13.sp, letterSpacing = (-0.5).sp, softWrap = false)
+            if (resume != null) {
+                Text(progressBar(resume.positionS, resume.durationS), color = Accent, fontSize = 13.sp, letterSpacing = (-0.5).sp, softWrap = false)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${clock(resume.positionS)} de ${clock(resume.durationS)}", color = TextMuted, fontSize = 12.sp)
+                Text(
+                    when {
+                        resume != null -> "${clock(resume.positionS)} de ${clock(resume.durationS)}"
+                        episode != null -> "ep ${last.episode} visto · sigue el $episode"
+                        else -> "ep ${last.episode} visto"
+                    },
+                    color = TextMuted, fontSize = 12.sp,
+                )
                 Text(mode.label, color = TextMuted, fontSize = 12.sp)
             }
         }

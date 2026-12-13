@@ -5,6 +5,7 @@ import com.animux.app.FakeSettings
 import com.animux.app.data.Mode
 import com.animux.app.data.Reply
 import com.animux.app.data.Resume
+import com.animux.app.ui.ContinuePoint
 import com.animux.app.entry
 import com.animux.app.historyItem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -41,6 +42,26 @@ class HomeViewModelTest {
         advanceUntilIdle()
         assertEquals("a", vm.state.value.continueEntry?.id)
         assertEquals(listOf("b", "a", "c"), vm.state.value.history.map { it.id })
+    }
+
+    @Test fun finishedResumePointsTheCardAtTheNextEpisodeWithoutTime() = runTest {
+        val backend = FakeBackend()
+        backend.historyReply = { Reply.Ok(listOf(historyItem("a"), historyItem("b"))) }
+        backend.libraryReply = {
+            Reply.Ok(listOf(
+                entry("a", resume = Resume("5", 1330.0, 1400.0), total = 12), // credits of ep 5
+                entry("b", resume = Resume("12", 1400.0, 1400.0), watched = listOf("12"), total = 12),
+            ))
+        }
+        val vm = HomeViewModel(backend, FakeSettings(), StandardTestDispatcher(testScheduler))
+        advanceUntilIdle()
+        assertEquals("a", vm.state.value.continueEntry?.id)
+        assertEquals(ContinuePoint("6", null), vm.state.value.continuePoint)
+
+        backend.historyReply = { Reply.Ok(listOf(historyItem("b"))) }
+        vm.refresh(); advanceUntilIdle()
+        // Last episode finished: the next number is not knowable, so the card shows the show, no time.
+        assertEquals(ContinuePoint(null, null), vm.state.value.continuePoint)
     }
 
     @Test fun historyRowsCarryProgressAndCompletion() = runTest {

@@ -8,6 +8,7 @@ import com.animux.app.data.ServerOption
 import com.animux.app.data.Stream
 import com.animux.app.data.SubtitleFile
 import com.animux.app.data.libraryTotal
+import com.animux.app.ui.resumeFinished
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -27,8 +28,6 @@ import kotlinx.coroutines.withContext
 
 const val AUTO = "auto"
 private const val TICK_MS = 10_000L
-/** Same threshold as `mobile_api._WATCHED_FRACTION`. */
-private const val WATCHED_FRACTION = 0.9
 
 /** Episode numbers in numeric order ("12" < "12.5" < "13"); non-numeric ones go last. */
 private fun ordered(numbers: List<String>): List<String> =
@@ -267,10 +266,7 @@ class PlayerViewModel(
     private suspend fun savedStart(t: Target): Double = when (val r = backend.library("all")) {
         is Reply.Ok -> {
             val entry = r.value.firstOrNull { it.id == t.id }
-            val resume = entry?.resume?.takeIf {
-                it.episode == t.episode && t.episode !in entry.watchedEpisodes &&
-                    !(it.durationS > 0 && it.positionS >= WATCHED_FRACTION * it.durationS)
-            }
+            val resume = entry?.resume?.takeIf { it.episode == t.episode && !resumeFinished(entry, it) }
             entry?.progress?.get(t.episode) ?: resume?.positionS ?: 0.0
         }
         is Reply.Err -> { log("LIBRARY error=${r.message}"); 0.0 }

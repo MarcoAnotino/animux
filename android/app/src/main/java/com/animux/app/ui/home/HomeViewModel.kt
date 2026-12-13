@@ -6,6 +6,8 @@ import com.animux.app.data.LibraryEntry
 import com.animux.app.data.Mode
 import com.animux.app.data.Reply
 import com.animux.app.data.Settings
+import com.animux.app.ui.ContinuePoint
+import com.animux.app.ui.continuePoint
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -23,6 +25,8 @@ data class HistoryRow(val id: String, val title: String, val mode: Mode, val wat
 data class HomeState(
     val mode: Mode = Mode.SUB_ES,
     val continueEntry: LibraryEntry? = null,
+    /** What the card shows for [continueEntry]: the episode (null = not knowable) and, if unfinished, its time. */
+    val continuePoint: ContinuePoint? = null,
     val history: List<HistoryRow> = emptyList(),
     val loading: Boolean = true,
     val error: String? = null,
@@ -67,7 +71,10 @@ class HomeViewModel(
                     watched = e?.watchedEpisodes?.size ?: 0, total = e?.totalEpisodes,
                 )
             }
-            _state.update { it.copy(continueEntry = resumable, history = rows, loading = false, error = null) }
+            val point = resumable?.let { continuePoint(it, null) }
+            _state.update {
+                it.copy(continueEntry = resumable, continuePoint = point, history = rows, loading = false, error = null)
+            }
         }
     }
 
