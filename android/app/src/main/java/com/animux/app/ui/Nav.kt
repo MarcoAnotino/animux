@@ -42,6 +42,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.animux.app.data.Mode
 import com.animux.app.data.Settings
+import com.animux.app.ui.episodes.EpisodesScreen
+import com.animux.app.ui.episodes.EpisodesViewModel
 import com.animux.app.ui.home.HomeScreen
 import com.animux.app.ui.home.HomeViewModel
 import com.animux.app.ui.search.SearchScreen
@@ -167,7 +169,21 @@ fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, settings: Sett
         composable(Routes.BIBLIOTECA) { Placeholder("biblioteca") }
         composable(Routes.AJUSTES) { Placeholder("ajustes") }
         detailDestinations(
-            episodes = { entry -> Placeholder("episodios ${entry.arguments?.getString("id").orEmpty()}") },
+            episodes = { entry ->
+                // Navigation already decoded these once: use as given.
+                val args = entry.arguments
+                val id = args?.getString("id").orEmpty()
+                val title = args?.getString("title").orEmpty()
+                val mode = Mode.fromName(args?.getString("mode"))
+                val vm: EpisodesViewModel = viewModel(factory = viewModelFactory {
+                    initializer { EpisodesViewModel(backend, id, title, mode, Dispatchers.Main.immediate) }
+                })
+                EpisodesScreen(
+                    vm,
+                    onBack = { nav.popBackStack() },
+                    onPlay = { episode, source, server -> nav.navigate(Routes.player(id, episode, title, mode, source, server)) },
+                )
+            },
             player = { entry -> Placeholder("reproductor ${entry.arguments?.getString("episode").orEmpty()}") },
         )
     }

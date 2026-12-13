@@ -8,6 +8,13 @@ open class FakeBackend : AnimuxBackend {
     var detailsReply: (String) -> Reply<Details> = { Reply.Err("sin detalles") }
     var libraryReply: () -> Reply<List<LibraryEntry>> = { Reply.Ok(emptyList()) }
     var historyReply: () -> Reply<List<HistoryItem>> = { Reply.Ok(emptyList()) }
+    var episodesReply: (String, Mode, String) -> Reply<List<String>> = { _, _, _ -> Reply.Ok(emptyList()) }
+    var sourcesReply: (String) -> Reply<List<SourceOption>> = { Reply.Ok(emptyList()) }
+    var serversReply: (String, String) -> Reply<List<ServerOption>> = { _, _ -> Reply.Ok(emptyList()) }
+    var upsertReply: (String, String, Mode, Int?) -> Reply<LibraryEntry> = { id, title, _, total -> Reply.Ok(entry(id, title, total = total)) }
+    var statusReply: (String, String) -> Reply<LibraryEntry> = { id, status -> Reply.Ok(entry(id).copy(status = status)) }
+    var favoriteReply: (String, Boolean) -> Reply<LibraryEntry> = { id, fav -> Reply.Ok(entry(id).copy(favorite = fav)) }
+    val calls = mutableListOf<String>()
     var searchDelayMs = 0L
     var detailsDelayMs = 0L
     val searchCalls = mutableListOf<Pair<String, Mode>>()
@@ -19,10 +26,10 @@ open class FakeBackend : AnimuxBackend {
         if (searchDelayMs > 0) kotlinx.coroutines.delay(searchDelayMs)
         return searchReply(query, mode)
     }
-    override suspend fun episodes(id: String, mode: Mode, title: String): Reply<List<String>> = unused()
+    override suspend fun episodes(id: String, mode: Mode, title: String): Reply<List<String>> = episodesReply(id, mode, title)
     override suspend fun episode(id: String, number: String, mode: Mode, title: String, source: String, server: String): Reply<Stream> = unused()
-    override suspend fun sources(id: String, number: String, mode: Mode, title: String): Reply<List<SourceOption>> = unused()
-    override suspend fun servers(id: String, number: String, mode: Mode, title: String, source: String): Reply<List<ServerOption>> = unused()
+    override suspend fun sources(id: String, number: String, mode: Mode, title: String): Reply<List<SourceOption>> { calls += "sources:$number"; return sourcesReply(number) }
+    override suspend fun servers(id: String, number: String, mode: Mode, title: String, source: String): Reply<List<ServerOption>> { calls += "servers:$number:$source"; return serversReply(number, source) }
     override suspend fun details(title: String): Reply<Details> {
         if (detailsDelayMs > 0) kotlinx.coroutines.delay(detailsDelayMs)
         return detailsReply(title)
@@ -31,9 +38,9 @@ open class FakeBackend : AnimuxBackend {
     override suspend fun proxyStart(url: String, referer: String, origin: String): Reply<String> = unused()
     override suspend fun proxyStop(): Reply<Unit> = unused()
     override suspend fun library(view: String) = libraryReply()
-    override suspend fun libraryUpsert(id: String, title: String, mode: Mode, total: Int?): Reply<LibraryEntry> = unused()
-    override suspend fun libraryStatus(id: String, status: String): Reply<LibraryEntry> = unused()
-    override suspend fun libraryFavorite(id: String, favorite: Boolean): Reply<LibraryEntry> = unused()
+    override suspend fun libraryUpsert(id: String, title: String, mode: Mode, total: Int?): Reply<LibraryEntry> { calls += "upsert:$id:$total"; return upsertReply(id, title, mode, total) }
+    override suspend fun libraryStatus(id: String, status: String): Reply<LibraryEntry> { calls += "status:$status"; return statusReply(id, status) }
+    override suspend fun libraryFavorite(id: String, favorite: Boolean): Reply<LibraryEntry> { calls += "favorite:$favorite"; return favoriteReply(id, favorite) }
     override suspend fun libraryRemove(id: String): Reply<Unit> = unused()
     override suspend fun progress(id: String, title: String, mode: Mode, episode: String, positionS: Double, durationS: Double, total: Int?): Reply<ProgressResult> = unused()
     override suspend fun history(limit: Int) = historyReply()
