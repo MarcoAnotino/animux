@@ -98,15 +98,17 @@ available, then `curl-cffi --impersonate chrome`, and finally ordinary `curl`.
 Spanish subtitle search uses sequential fallback. Animux stops at the first source that returns results.
 
 ```text
-Spanish subtitles → JKanime → AnimeFLV → AnimeFenix → TioAnime → AnimeAV1
+Spanish subtitles → JKanime → AnimeAV1 → AnimeFLV → AnimeFenix → TioAnime
 ```
+
+AnimeAV1 tries the servers that answer quickly first (yourupload, mp4upload), then Zilla and the rest.
 
 ### Spanish dub mode
 
-Dub search prioritizes sources more likely to expose dubbed entries first.
+Dub search starts with AnimeAV1, the source that resolved dubbed episodes most reliably in the last check (2026-12).
 
 ```text
-Spanish dub → MonosChinos → AnimeFLV → AnimeAV1
+Spanish dub → AnimeAV1 → MonosChinos → AnimeFLV
 ```
 
 This avoids duplicate search entries and keeps the result list focused.

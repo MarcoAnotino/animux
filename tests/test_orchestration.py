@@ -67,16 +67,31 @@ class TestLanguageFallback(unittest.TestCase):
             )
         )
         results = AnimeExtractor(classes).search("Frieren", lang="es")
-        self.assertEqual(
-            calls,
-            [
-                "jkanime-search", "animeflv-search", "animefenix-search",
-                "tioanime-search", "animeav1-search",
-            ],
-        )
+        # AnimeAV1 right after JKAnime: in Dec 2026 AnimeFLV, AnimeFenix and TioAnime found nothing
+        # for three popular series, so they only cost time before it.
+        self.assertEqual(calls, ["jkanime-search", "animeav1-search"])
         self.assertEqual(results[0]["extractor"], "animeav1")
 
-    def test_spanish_dub_starts_with_monoschino_and_skips_sub_sources(self):
+    def test_spanish_orders_put_animeav1_first_among_working_sources(self):
+        from extractors import SOURCE_ORDER
+        self.assertEqual(
+            SOURCE_ORDER[("es", False)], ("jkanime", "animeav1", "animeflv", "animefenix", "tioanime")
+        )
+        self.assertEqual(SOURCE_ORDER[("es", True)], ("animeav1", "monoschino", "animeflv"))
+
+    def test_spanish_dub_falls_back_to_monoschino_then_animeflv(self):
+        calls = []
+        classes = (
+            fake_source("jkanime", calls),
+            fake_source("monoschino", calls, supports_dub=True),
+            fake_source("animeflv", calls, results=True, supports_dub=True),
+            fake_source("animeav1", calls, supports_dub=True),
+        )
+        results = AnimeExtractor(classes).search("Dragon Ball", dub=True)
+        self.assertEqual(calls, ["animeav1-search", "monoschino-search", "animeflv-search"])
+        self.assertEqual(results[0]["extractor"], "animeflv")
+
+    def test_spanish_dub_starts_with_animeav1_and_skips_sub_sources(self):
         calls = []
         classes = (
             fake_source("jkanime", calls),
@@ -86,8 +101,8 @@ class TestLanguageFallback(unittest.TestCase):
             fake_source("animeav1", calls, results=True, supports_dub=True),
         )
         results = AnimeExtractor(classes).search("Dragon Ball", dub=True)
-        self.assertEqual(calls, ["monoschino-search", "animeflv-search"])
-        self.assertEqual(results[0]["extractor"], "animeflv")
+        self.assertEqual(calls, ["animeav1-search"])
+        self.assertEqual(results[0]["extractor"], "animeav1")
 
     def test_english_order_is_miruro_anizone_gogoanime(self):
         from extractors import SOURCE_ORDER

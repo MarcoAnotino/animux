@@ -12,6 +12,7 @@ class AnimeAV1Extractor(BaseAnimeExtractor):
     supports_dub = True
     base_url = "https://animeav1.com"
     _VALID_URL = r"https?://(?:www\.)?animeav1\.com/media/(?P<series>[a-zA-Z0-9_-]+)/(?P<ep_no>\d+)/?"
+    _FAST_SERVERS = ("yourupload", "mp4upload")
 
     def _series_url(self, title_or_id):
         source, identifier = _split_source_id(title_or_id)
@@ -209,58 +210,56 @@ class AnimeAV1Extractor(BaseAnimeExtractor):
         video_url = None
         chosen_iframe = None
 
-        # Separamos los servidores por orden de calidad y estabilidad
-        zilla_iframes = [i for i in iframe_urls if "zilla" in i.lower() or "player." in i.lower()]
-        other_iframes = [i for i in iframe_urls if i not in zilla_iframes and "mp4upload" not in i.lower()]
-        mp4upload_iframes = [i for i in iframe_urls if "mp4upload" in i.lower()]
+        # Order (2026-12 measurement): yourupload and mp4upload answer in under a second.
+        # Zilla's segments are bot-protected (403) and voe, uns.bio and the rest rarely resolve,
+        # so they are kept as fallback only.
+        fast_iframes = [i for i in iframe_urls if any(h in i.lower() for h in self._FAST_SERVERS)]
+        zilla_iframes = [
+            i for i in iframe_urls
+            if i not in fast_iframes and ("zilla" in i.lower() or "player." in i.lower())
+        ]
+        other_iframes = [i for i in iframe_urls if i not in fast_iframes and i not in zilla_iframes]
 
-        # 1. INTENTO PRIORITARIO: Zilla Networks (HLS)
-        if zilla_iframes:
+        # 1. Servers that answer quickly.
+        if fast_iframes:
+            video_url, chosen_iframe = self._extract_video_from_iframes(fast_iframes, url)
+            if not video_url:
+                for iframe in fast_iframes:
+                    resolved = self._get_url_via_ytdlp(iframe, referer=url)
+                    if resolved:
+                        video_url, chosen_iframe = resolved, iframe
+                        break
+
+        # 2. Zilla Networks (HLS).
+        if not video_url:
             for iframe in zilla_iframes:
-                self._log(
-                    "[animeav1] Intentando desencriptar HLS de Zilla: "
-                    f"{_safe_url(iframe)}"
-                )
-                # Intentamos regex rápido primero
+                self._log(f"[animeav1] Intentando HLS de Zilla: {_safe_url(iframe)}")
                 zilla_html = self._download_webpage(iframe, referer=url)
                 if zilla_html:
                     m3u8_match = re.search(
                         r'["\']?(?:file|src|source|url)["\']?\s*:\s*["\'](https?://[^"\']+\.m3u8[^"\']*)["\']',
                         zilla_html,
-                        re.IGNORECASE
+                        re.IGNORECASE,
                     )
                     if m3u8_match:
                         video_url = m3u8_match.group(1).replace("\\/", "/")
                         chosen_iframe = iframe
                         break
-                
-                # Si el regex rápido de Zilla falla, forzamos yt-dlp INMEDIATAMENTE sobre Zilla
-                self._log(f"[animeav1] Regex rápido falló en Zilla. Extrayendo nativamente con yt-dlp...")
                 resolved = self._get_url_via_ytdlp(iframe, referer=url)
                 if resolved:
-                    video_url = resolved
-                    chosen_iframe = iframe
+                    video_url, chosen_iframe = resolved, iframe
                     break
 
-        # 2. FALLBACK 1: Otros servidores estables (Mega, Pixeldrain, Uns.bio...)
+        # 3. Everything else (voe, uns.bio, mega, pixeldrain...).
         if not video_url and other_iframes:
-            self._log("[animeav1] Pasando a servidores secundarios estables...")
+            self._log("[animeav1] Pasando a servidores secundarios...")
             video_url, chosen_iframe = self._extract_video_from_iframes(other_iframes, url)
             if not video_url:
                 for iframe in other_iframes:
                     resolved = self._get_url_via_ytdlp(iframe, referer=url)
                     if resolved:
-                        video_url = resolved
-                        chosen_iframe = iframe
+                        video_url, chosen_iframe = resolved, iframe
                         break
-
-        # 3. FALLBACK 2: MP4Upload (Último recurso si todo lo demás falla)
-        if not video_url and mp4upload_iframes:
-            self._log("[animeav1] Alerta: Usando MP4Upload como último recurso.")
-            resolved = self._get_url_via_ytdlp(mp4upload_iframes[0], referer=url)
-            if resolved:
-                video_url = resolved
-                chosen_iframe = mp4upload_iframes[0]
 
         if not video_url:
             raise RuntimeError("Ningún servidor de AnimeAV1 devolvió un stream de video válido.")

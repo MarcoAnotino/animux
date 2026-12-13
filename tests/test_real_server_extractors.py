@@ -233,3 +233,52 @@ class RealExtractorServerFixtureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AnimeAV1ServerOrderTests(unittest.TestCase):
+    """Servers that answer go first; zilla (bot-protected segments) and the rest stay as fallback."""
+
+    PAGE = r'''
+        <script>const player = {embeds: {
+          SUB: [
+            {url: "https://player.zilla-networks.com/play/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+            {url: "https://voe.sx/e/abc"},
+            {url: "https://www.yourupload.com/embed/xyz"},
+            {url: "https://www.mp4upload.com/embed-b.html"}
+          ],
+          DUB: []
+        }};</script>
+    '''
+
+    def extractor(self, working):
+        e = AnimeAV1Extractor()
+        e._log = lambda *a, **k: None
+        tried = []
+        e._download_webpage = Mock(side_effect=lambda url, **kw: self.PAGE if "animeav1.com" in url else "")
+
+        def iframes(urls, base):
+            tried.extend(urls)
+            for u in urls:
+                if any(w in u for w in working):
+                    return "https://cdn.example/video.mp4", u
+            return None, None
+
+        def ytdlp(url, referer=None):
+            tried.append("yt-dlp:" + url)
+            return "https://cdn.example/video.mp4" if any(w in url for w in working) else None
+
+        e._extract_video_from_iframes = Mock(side_effect=iframes)
+        e._get_url_via_ytdlp = Mock(side_effect=ytdlp)
+        return e, tried
+
+    def test_known_good_servers_are_tried_before_zilla_and_others(self):
+        e, tried = self.extractor(working=("yourupload",))
+        result = e._extract_matched(f"{e.base_url}/media/frieren/1")
+        self.assertEqual(result["formats"][0]["http_headers"]["Referer"], "https://www.yourupload.com/embed/xyz")
+        self.assertFalse(any("zilla" in t or "voe" in t for t in tried), tried)
+
+    def test_falls_back_to_zilla_and_others_when_fast_servers_fail(self):
+        e, tried = self.extractor(working=("voe",))
+        result = e._extract_matched(f"{e.base_url}/media/frieren/1")
+        self.assertEqual(result["formats"][0]["http_headers"]["Referer"], "https://voe.sx/e/abc")
+        self.assertTrue(any("mp4upload" in t for t in tried))

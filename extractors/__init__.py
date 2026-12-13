@@ -28,11 +28,14 @@ from .streaming import (
 )
 
 
+# Spanish: AnimeAV1 moved up in 2026-12. AnimeFLV, AnimeFenix, TioAnime and MonosChinos found
+# nothing for three popular series, and AnimeAV1 resolved all of them (sub and dub).
+# The others stay as fallback in case they come back.
 SOURCE_ORDER = {
     ("es", False): (
-        "jkanime", "animeflv", "animefenix", "tioanime", "animeav1"
+        "jkanime", "animeav1", "animeflv", "animefenix", "tioanime"
     ),
-    ("es", True): ("monoschino", "animeflv", "animeav1"),
+    ("es", True): ("animeav1", "monoschino", "animeflv"),
     ("en", False): ("miruro", "anizone", "gogoanime"),
     ("en", True): ("miruro", "anizone", "gogoanime"),
 }
