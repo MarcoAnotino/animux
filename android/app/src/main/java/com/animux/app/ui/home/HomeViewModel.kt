@@ -2,6 +2,7 @@ package com.animux.app.ui.home
 
 import androidx.lifecycle.ViewModel
 import com.animux.app.data.AnimuxBackend
+import com.animux.app.data.HomeFeed
 import com.animux.app.data.LibraryEntry
 import com.animux.app.data.Mode
 import com.animux.app.data.Reply
@@ -27,7 +28,13 @@ data class HomeState(
     val continueEntry: LibraryEntry? = null,
     /** What the card shows for [continueEntry]: the episode (null = not knowable) and, if unfinished, its time. */
     val continuePoint: ContinuePoint? = null,
+    /** The newest [HISTORY_ROWS] entries; the rest live in Biblioteca. */
     val history: List<HistoryRow> = emptyList(),
+    val hasMoreHistory: Boolean = false,
+    /** Cover of [continueEntry] from AniList, null while unknown or unavailable. */
+    val continueCover: String? = null,
+    /** Online lists for [mode]; empty while loading, offline or failed (each section then hides). */
+    val feed: HomeFeed = HomeFeed.EMPTY,
     val loading: Boolean = true,
     val error: String? = null,
 )
@@ -41,9 +48,18 @@ class HomeViewModel(
     private val _state = MutableStateFlow(HomeState(mode = settings.mode.value))
     val state: StateFlow<HomeState> = _state
     private var job: Job? = null
+    private var feedJob: Job? = null
+    private var coverJob: Job? = null
+    private var coverTitle: String? = null
 
     init {
-        scope.launch { settings.mode.collect { m -> _state.update { it.copy(mode = m) } } }
+        scope.launch {
+            settings.mode.collect { m ->
+                if (m == _state.value.mode) return@collect
+                _state.update { it.copy(mode = m, feed = HomeFeed.EMPTY) }
+                loadFeed(m)
+            }
+        }
         refresh()
     }
 
@@ -58,6 +74,7 @@ class HomeViewModel(
             val err = (history as? Reply.Err)?.message ?: (library as? Reply.Err)?.message
             if (err != null) {
                 _state.update { it.copy(loading = false, error = err) }
+                loadFeed(_state.value.mode)
                 return@launch
             }
             val items = (history as Reply.Ok).value
@@ -73,8 +90,42 @@ class HomeViewModel(
             }
             val point = resumable?.let { continuePoint(it, null) }
             _state.update {
-                it.copy(continueEntry = resumable, continuePoint = point, history = rows, loading = false, error = null)
+                it.copy(
+                    continueEntry = resumable, continuePoint = point,
+                    history = rows.take(HISTORY_ROWS), hasMoreHistory = rows.size > HISTORY_ROWS,
+                    loading = false, error = null,
+                )
             }
+            // The Python bridge runs one call at a time: the online parts go after the local ones
+            // so "continuar" never waits on the network.
+            loadCover(resumable?.title)
+            loadFeed(_state.value.mode)
+        }
+    }
+
+    private fun loadFeed(mode: Mode) {
+        feedJob?.cancel()
+        feedJob = scope.launch {
+            val reply = backend.homeFeed(mode)
+            // A failure keeps what is shown; Python already answers offline with cached or empty lists.
+            if (reply is Reply.Ok && settings.mode.value == mode) _state.update { it.copy(feed = reply.value) }
+        }
+    }
+
+    private fun loadCover(title: String?) {
+        if (title == null) {
+            coverJob?.cancel(); coverTitle = null
+            _state.update { it.copy(continueCover = null) }
+            return
+        }
+        if (title == coverTitle) return
+        coverJob?.cancel()
+        coverTitle = title
+        _state.update { it.copy(continueCover = null) }
+        coverJob = scope.launch {
+            val cover = (backend.details(title) as? Reply.Ok)?.value?.coverUrl?.ifEmpty { null }
+            if (cover == null) coverTitle = null // retry on the next visit
+            _state.update { it.copy(continueCover = cover) }
         }
     }
 
@@ -82,3 +133,5 @@ class HomeViewModel(
         scope.cancel()
     }
 }
+
+private const val HISTORY_ROWS = 3
