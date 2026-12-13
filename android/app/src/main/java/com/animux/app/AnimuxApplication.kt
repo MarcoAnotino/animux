@@ -5,6 +5,7 @@ import com.animux.app.data.AnimuxBackend
 import com.animux.app.data.PythonBridge
 import com.animux.app.data.Settings
 import com.animux.app.data.SharedPrefsSettings
+import com.animux.app.data.downloads.DownloadsRuntime
 
 /**
  * Process-wide services. The activity is recreated on config changes it does not handle (dark mode,
@@ -14,4 +15,8 @@ import com.animux.app.data.SharedPrefsSettings
 class AnimuxApplication : Application() {
     val backend: AnimuxBackend by lazy { PythonBridge(this) }
     val settings: Settings by lazy { SharedPrefsSettings(this) }
+    /** Created on first use from the main thread (UI or the downloads service). */
+    val downloads: DownloadsRuntime by lazy {
+        DownloadsRuntime(this, backend, allowMobileData = { false }, hd = { false })
+    }
 }

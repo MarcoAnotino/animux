@@ -15,6 +15,8 @@ open class FakeBackend : AnimuxBackend {
     var statusReply: (String, String) -> Reply<LibraryEntry> = { id, status -> Reply.Ok(entry(id).copy(status = status)) }
     var favoriteReply: (String, Boolean) -> Reply<LibraryEntry> = { id, fav -> Reply.Ok(entry(id).copy(favorite = fav)) }
     var removeReply: (String) -> Reply<Unit> = { Reply.Ok(Unit) }
+    var episodeReply: (String, String, Mode) -> Reply<Stream> = { _, _, _ -> Reply.Err("unused") }
+    var subtitleFileReply: (String) -> Reply<SubtitleFile> = { Reply.Err("unused") }
     var backupExportReply: () -> Reply<String> = { Reply.Err("unused") }
     var backupImportReply: (String) -> Reply<BackupCounts> = { Reply.Err("unused") }
     val calls = mutableListOf<String>()
@@ -31,14 +33,14 @@ open class FakeBackend : AnimuxBackend {
         return searchReply(query, mode)
     }
     override suspend fun episodes(id: String, mode: Mode, title: String): Reply<List<String>> = episodesReply(id, mode, title)
-    override suspend fun episode(id: String, number: String, mode: Mode, title: String, source: String, server: String): Reply<Stream> = unused()
+    override suspend fun episode(id: String, number: String, mode: Mode, title: String, source: String, server: String): Reply<Stream> { calls += "episode:$number"; return episodeReply(id, number, mode) }
     override suspend fun sources(id: String, number: String, mode: Mode, title: String): Reply<List<SourceOption>> { calls += "sources:$number"; return sourcesReply(number) }
     override suspend fun servers(id: String, number: String, mode: Mode, title: String, source: String): Reply<List<ServerOption>> { calls += "servers:$number:$source"; return serversReply(number, source) }
     override suspend fun details(title: String): Reply<Details> {
         if (detailsDelayMs > 0) kotlinx.coroutines.delay(detailsDelayMs)
         return detailsReply(title)
     }
-    override suspend fun subtitle(url: String, referer: String, origin: String): Reply<SubtitleFile> = unused()
+    override suspend fun subtitle(url: String, referer: String, origin: String): Reply<SubtitleFile> { calls += "subtitle"; return subtitleFileReply(url) }
     override suspend fun proxyStart(url: String, referer: String, origin: String): Reply<String> = unused()
     override suspend fun proxyStop(): Reply<Unit> = unused()
     override suspend fun library(view: String) = libraryReply()

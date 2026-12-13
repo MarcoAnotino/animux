@@ -30,6 +30,13 @@ class MainActivity : ComponentActivity(), PipHost {
         setContent { AnimuxApp(backend, settings) }
     }
 
+    /** A queue left by a killed or timed-out run resumes when the app is opened again. */
+    override fun onStart() {
+        super.onStart()
+        val downloads = (application as AnimuxApplication).downloads
+        if (downloads.hasPendingWork() && !downloads.state.value.running) DownloadsService.start(this)
+    }
+
     /** The player calls this as playback starts and stops: PiP only while something plays. */
     override fun setPipEnabled(enabled: Boolean) {
         if (pipEnabled == enabled) return
