@@ -81,3 +81,48 @@ Compose BOM 2026.12.00, activity-compose 1.13.0, Media3 1.11.1 y yt-dlp 2026.12.
 
 Capturas del teléfono en el directorio temporal de la sesión (no versionadas): video con
 subtítulos en inglés, video de la apertura y doblaje en español reproduciéndose.
+
+## v1 en el teléfono
+
+Pasada de punta a punta con la app completa (`com.animux.app`, APK debug) en el mismo teléfono, con
+las cinco pantallas, un episodio por modo y las listas de la biblioteca. Los episodios probados
+fueron "Sousou no Frieren" ep 5 en cada modo.
+
+### Tiempos
+
+| Medida | Valor |
+|---|---|
+| Arranque en frío hasta la primera pantalla (`am start -W`, TotalTime, 3 corridas) | 694 / 692 / 677 ms, mediana 692 ms |
+| Búsqueda ("frieren" hasta ver resultados, sub en) | ~2 s (medida con sondeos de `uiautomator`, que suman ~1 s) |
+
+| Modo | Fuente | Resolver (línea `RESOLVE`) | Hasta reproducir (`READY`) | Pausas de carga en 60 s |
+|---|---|---|---|---|
+| sub es | jkanime (720p, subtítulos incrustados) | 4,2 s | 6,1 s | 0 |
+| sub en | miruro (1080p, `text/x-ssa`) | ~2,3 s | 4,7 s | 0 |
+| dub es | animeav1 (mp4 1080p) | 5,7 s | 9,2 s | 0 |
+| dub en | miruro (1080p, audio `en`) | 2,1 s | 6,9 s | 0 |
+
+- Cero ANR (`Input dispatching timed out`) en el registro de la sesión de prueba.
+- Hubo 502 sueltos del CDN de miruro en sub en; ExoPlayer los reintentó sin pausas visibles.
+- En sub en, el resolver se midió entre `OPEN` y `PLAYER prepare` (no se registró `RESOLVE`).
+- En dub en, la reproducción arrancó en 68 s porque el episodio 5 ya tenía progreso guardado de
+  la corrida de sub en: el progreso es por episodio y se comparte entre modos.
+
+### Biblioteca
+
+- `files/library.json` y `files/history.json` existen en los archivos de la app.
+- Cada entrada de `library.json` tiene todas las claves de `new_entry` de `animux-library`
+  (`id`, `title`, `status`, `language`, `mode`, `provider`, `watched_episodes`, `last_episode`,
+  `total_episodes`, `favorite`, `added_at`, `updated_at`, `completed_at`) y solo agrega `resume` y
+  `progress`.
+- `history.json` es un JSON propio de la app (episodio, id, idioma, modo, título, fecha); el
+  historial de la Mac (`ani-hsts`) es un TSV y no se comparte.
+- Las cinco listas (viendo, ver después, completado, favoritos, abandonado) se llenaron desde la
+  interfaz y mostraron la fila correcta.
+
+### Observaciones
+
+- La lista "viendo" no se puede elegir desde "mover a…": un anime pasa a "viendo" al reproducirlo.
+- El modo por defecto de Ajustes cambia al usar el botón de modo de Buscar.
+- La búsqueda en sub en incluye títulos sin episodios publicados (por ejemplo la 3.ª temporada,
+  "? eps"); al abrirla, Episodios muestra el error con el botón "reintentar".

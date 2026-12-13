@@ -26,6 +26,7 @@ Animux is a customized and extended project originally based on [pystardust/ani-
 - [Installed layout](#installed-layout)
 - [ASCII art](#ascii-art)
 - [Development](#development)
+- [Android](#android)
 - [Uninstall](#uninstall)
 - [Credits](#credits)
 - [License](#license)
@@ -638,6 +639,32 @@ python3 -m unittest test_animeflv_extractor.py test_extractor.py
 ```
 
 No Bash-specific shell features are required for the main entrypoint.
+
+---
+
+## Android
+
+An Android app (`android/`, package `com.animux.app`) reuses the same extractors and shares the library schema. It is for personal use and is installed by sideloading only.
+
+Requirements: Android Studio's bundled JBR or any JDK 17+, the Android SDK with platform 37.1, and a phone with USB debugging enabled.
+
+Build the debug APK:
+
+```sh
+cd android && ./gradlew :app:assembleDebug
+```
+
+On macOS, if Gradle cannot find Java, point it to Android Studio's runtime:
+
+```sh
+JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew :app:assembleDebug
+```
+
+Install on the connected phone:
+
+```sh
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
 
 ---
 
