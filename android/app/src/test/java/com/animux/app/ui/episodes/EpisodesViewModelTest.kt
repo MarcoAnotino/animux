@@ -166,4 +166,77 @@ class EpisodesViewModelTest {
         vm.refresh(); advanceUntilIdle()
         assertEquals(CellState.WATCHED, vm.state.value.episodes[0].state)
     }
+
+    @Test fun cellsDropDuplicateNumbersKeepingFirst() {
+        val e = entry("a1", watched = listOf("2"))
+        assertEquals(listOf("1", "2", "3"), cells(listOf("1", "2", "1", "3", "2"), e).map { it.number })
+    }
+
+    @Test fun serverLabelsNumberDuplicatesAndAppendQuality() {
+        val s = listOf(
+            ServerOption("a", "JKPlayer", "", "ok"), ServerOption("b", "JKPlayer", "1080p", "ok"),
+            ServerOption("c", "Okru", "", "ok"), ServerOption("d", "JKPlayer", "", "ok"),
+        )
+        assertEquals(listOf("JKPlayer 1", "JKPlayer 2 · 1080p", "Okru", "JKPlayer 3"), serverLabels(s))
+        assertEquals(listOf("Okru · 720p"), serverLabels(listOf(ServerOption("c", "Okru", "720p", "ok"))))
+    }
+
+    @Test fun doubleTapFavoriteTogglesTwiceAndUpsertsOnce() = runTest {
+        val b = FakeBackend()
+        b.actionDelayMs = 50
+        val vm = vm(b); advanceUntilIdle()
+        vm.toggleFavorite(); vm.toggleFavorite(); advanceUntilIdle()
+        assertEquals(listOf("upsert:a1:null", "favorite:true", "favorite:false"), b.calls)
+        assertFalse(vm.state.value.entry!!.favorite)
+    }
+
+    @Test fun failedLibraryReadKeepsPreviousEntryAndReports() = runTest {
+        val b = FakeBackend()
+        b.episodesReply = { _, _, _ -> Reply.Ok(listOf("1", "2")) }
+        b.libraryReply = { Reply.Ok(listOf(entry("a1", watched = listOf("1")))) }
+        val vm = vm(b); advanceUntilIdle()
+        b.libraryReply = { Reply.Err("sin biblioteca") }
+        vm.refresh(); advanceUntilIdle()
+        assertEquals(CellState.WATCHED, vm.state.value.episodes[0].state)
+        assertNotNull(vm.state.value.entry)
+        assertEquals("sin biblioteca", vm.state.value.libraryError)
+        b.libraryReply = { Reply.Ok(listOf(entry("a1", watched = listOf("1", "2")))) }
+        vm.refresh(); advanceUntilIdle()
+        assertNull(vm.state.value.libraryError)
+        assertEquals(CellState.WATCHED, vm.state.value.episodes[1].state)
+    }
+
+    @Test fun retryAfterFailedLibraryReadKeepsEntry() = runTest {
+        val b = FakeBackend()
+        b.episodesReply = { _, _, _ -> Reply.Ok(listOf("1")) }
+        b.libraryReply = { Reply.Ok(listOf(entry("a1", watched = listOf("1")))) }
+        val vm = vm(b); advanceUntilIdle()
+        b.libraryReply = { Reply.Err("x") }
+        vm.retry(); advanceUntilIdle()
+        assertEquals(CellState.WATCHED, vm.state.value.episodes[0].state)
+    }
+
+    @Test fun staleServersOkIsDiscardedAfterSourceChange() = runTest {
+        val b = FakeBackend()
+        b.episodesReply = { _, _, _ -> Reply.Ok(listOf("1")) }
+        b.serversReply = { _, src -> Reply.Ok(listOf(ServerOption("c-$src", "HLS", "", "ok"))) }
+        val vm = vm(b); advanceUntilIdle()
+        vm.openServers()          // request for "auto" in flight
+        vm.selectSource("x", "x") // source changes before it lands
+        advanceUntilIdle()
+        assertNull(vm.state.value.servers)
+        assertFalse(vm.state.value.serversLoading)
+    }
+
+    @Test fun staleServersErrIsDiscardedAfterSourceChange() = runTest {
+        val b = FakeBackend()
+        b.episodesReply = { _, _, _ -> Reply.Ok(listOf("1")) }
+        b.serversReply = { _, _ -> Reply.Err("viejo") }
+        val vm = vm(b); advanceUntilIdle()
+        vm.openServers()
+        vm.selectSource("x", "x")
+        advanceUntilIdle()
+        assertNull(vm.state.value.serversError)
+        assertNull(vm.state.value.servers)
+    }
 }

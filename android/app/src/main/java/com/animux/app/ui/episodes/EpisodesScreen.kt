@@ -54,7 +54,7 @@ import com.animux.app.ui.theme.TextMuted
 import com.animux.app.ui.theme.TextPrimary
 import com.animux.app.ui.theme.TextSecondary
 
-private val WatchedText = Color(0xFF6F6880)
+private val WatchedText = Color(0xFF8A839A) // 4.8:1 on Surface
 private val FullSpan = GridItemSpan(6)
 
 @Composable
@@ -76,7 +76,7 @@ fun EpisodesScreen(
     ) {
         full {
             Row(
-                Modifier.height(44.dp).clickable(role = Role.Button, onClick = onBack),
+                Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onBack),
                 verticalAlignment = Alignment.CenterVertically,
             ) { Text("‹ buscar", color = TextMuted, fontSize = 13.sp) }
         }
@@ -109,10 +109,9 @@ fun EpisodesScreen(
                         s.serversError != null -> ErrorLine(s.serversError!!, vm::openServers, Modifier.padding(12.dp))
                         else -> {
                             Item("auto") { vm.selectServer("auto", "auto"); close() }
-                            s.servers.orEmpty().forEach { o ->
-                                Item(listOf(o.label, o.quality).filter { it.isNotEmpty() }.joinToString(" · ")) {
-                                    vm.selectServer(o.candidateId, o.quality.ifEmpty { o.label }); close()
-                                }
+                            val servers = s.servers.orEmpty()
+                            serverLabels(servers).forEachIndexed { i, label ->
+                                Item(label) { vm.selectServer(servers[i].candidateId, label); close() }
                             }
                         }
                     }
@@ -120,6 +119,7 @@ fun EpisodesScreen(
             }
         }
         full { Text(s.cdnLine, color = if (s.cdnLine.endsWith("sin medir")) TextMuted else Green, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+        s.libraryError?.let { err -> full { ErrorLine("biblioteca: $err", vm::refresh, Modifier.padding(top = 8.dp)) } }
         full { Text("$ episodios", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)) }
 
         when {
@@ -176,7 +176,7 @@ private fun Cell(cell: EpisodeCell, onClick: () -> Unit) {
         CellState.WATCHED -> ", visto"; CellState.PARTIAL -> ", a medias"; CellState.NEW -> ""
     }
     Box(
-        Modifier.height(46.dp).background(bg, RoundedCornerShape(6.dp))
+        Modifier.heightIn(min = 48.dp).background(bg, RoundedCornerShape(6.dp))
             .border(BorderStroke(1.dp, border), RoundedCornerShape(6.dp))
             .semantics { contentDescription = label }
             .clickable(role = Role.Button, onClick = onClick),

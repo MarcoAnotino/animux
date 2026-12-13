@@ -15,6 +15,7 @@ open class FakeBackend : AnimuxBackend {
     var statusReply: (String, String) -> Reply<LibraryEntry> = { id, status -> Reply.Ok(entry(id).copy(status = status)) }
     var favoriteReply: (String, Boolean) -> Reply<LibraryEntry> = { id, fav -> Reply.Ok(entry(id).copy(favorite = fav)) }
     val calls = mutableListOf<String>()
+    var actionDelayMs = 0L
     var searchDelayMs = 0L
     var detailsDelayMs = 0L
     val searchCalls = mutableListOf<Pair<String, Mode>>()
@@ -38,9 +39,9 @@ open class FakeBackend : AnimuxBackend {
     override suspend fun proxyStart(url: String, referer: String, origin: String): Reply<String> = unused()
     override suspend fun proxyStop(): Reply<Unit> = unused()
     override suspend fun library(view: String) = libraryReply()
-    override suspend fun libraryUpsert(id: String, title: String, mode: Mode, total: Int?): Reply<LibraryEntry> { calls += "upsert:$id:$total"; return upsertReply(id, title, mode, total) }
+    override suspend fun libraryUpsert(id: String, title: String, mode: Mode, total: Int?): Reply<LibraryEntry> { calls += "upsert:$id:$total"; if (actionDelayMs > 0) kotlinx.coroutines.delay(actionDelayMs); return upsertReply(id, title, mode, total) }
     override suspend fun libraryStatus(id: String, status: String): Reply<LibraryEntry> { calls += "status:$status"; return statusReply(id, status) }
-    override suspend fun libraryFavorite(id: String, favorite: Boolean): Reply<LibraryEntry> { calls += "favorite:$favorite"; return favoriteReply(id, favorite) }
+    override suspend fun libraryFavorite(id: String, favorite: Boolean): Reply<LibraryEntry> { calls += "favorite:$favorite"; if (actionDelayMs > 0) kotlinx.coroutines.delay(actionDelayMs); return favoriteReply(id, favorite) }
     override suspend fun libraryRemove(id: String): Reply<Unit> = unused()
     override suspend fun progress(id: String, title: String, mode: Mode, episode: String, positionS: Double, durationS: Double, total: Int?): Reply<ProgressResult> = unused()
     override suspend fun history(limit: Int) = historyReply()

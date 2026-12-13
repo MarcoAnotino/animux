@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class CellState { WATCHED, PARTIAL, NEW }
 
@@ -23,7 +25,7 @@ data class EpisodeCell(val number: String, val state: CellState)
 
 /** Episode numbers stay strings ("12.5"); the facade's order is kept. */
 fun cells(numbers: List<String>, entry: LibraryEntry?): List<EpisodeCell> =
-    numbers.map {
+    numbers.distinct().map {
         EpisodeCell(
             it,
             when {
@@ -62,6 +64,8 @@ data class EpisodesState(
     val cdnLine: String = cdnLine(0.0, 0.0),
     val status: String = "",
     val actionError: String? = null,
+    /** The last library read failed; the previous entry is kept. */
+    val libraryError: String? = null,
 ) {
     val seguir: String? get() = seguirTarget(episodes, entry)
     val watchedCount: Int get() = episodes.count { it.state == CellState.WATCHED }
@@ -80,6 +84,8 @@ class EpisodesViewModel(
     private var numbers: List<String> = emptyList()
     private var loadJob: Job? = null
     private var entryJob: Job? = null
+    // Taps are serialized so each action reads the entry the previous one wrote.
+    private val actions = Mutex()
 
     init { retry() }
 
@@ -88,13 +94,13 @@ class EpisodesViewModel(
         _state.update { it.copy(loading = true, error = null) }
         loadJob = scope.launch {
             val reply = backend.episodes(id, mode, title)
-            val entry = findEntry()
+            val library = readEntry()
             when (reply) {
                 is Reply.Ok -> {
                     numbers = reply.value
-                    _state.update { it.copy(entry = entry, episodes = cells(numbers, entry), loading = false, error = null) }
+                    _state.update { applyLibrary(it, library).copy(loading = false, error = null) }
                 }
-                is Reply.Err -> _state.update { it.copy(entry = entry, loading = false, error = reply.message) }
+                is Reply.Err -> _state.update { applyLibrary(it, library).copy(loading = false, error = reply.message) }
             }
         }
     }
@@ -104,13 +110,22 @@ class EpisodesViewModel(
         if (_state.value.loading) return
         entryJob?.cancel()
         entryJob = scope.launch {
-            val entry = findEntry()
-            _state.update { it.copy(entry = entry, episodes = cells(numbers, entry)) }
+            val library = readEntry()
+            _state.update { applyLibrary(it, library) }
         }
     }
 
-    private suspend fun findEntry(): LibraryEntry? =
-        (backend.library("all") as? Reply.Ok)?.value?.firstOrNull { it.id == id }
+    /** Ok(null) = read fine, show not in the library; Err = read failed. */
+    private suspend fun readEntry(): Reply<LibraryEntry?> = when (val r = backend.library("all")) {
+        is Reply.Ok -> Reply.Ok(r.value.firstOrNull { it.id == id })
+        is Reply.Err -> r
+    }
+
+    /** A failed read keeps the previous entry (and its cells) and reports the error. */
+    private fun applyLibrary(s: EpisodesState, library: Reply<LibraryEntry?>): EpisodesState = when (library) {
+        is Reply.Ok -> s.copy(entry = library.value, episodes = cells(numbers, library.value), libraryError = null)
+        is Reply.Err -> s.copy(episodes = cells(numbers, s.entry), libraryError = library.message)
+    }
 
     private fun probeNumber(): String? = _state.value.seguir ?: numbers.firstOrNull()
 
@@ -138,7 +153,9 @@ class EpisodesViewModel(
                 is Reply.Ok -> _state.update {
                     if (it.selectedSource != source) it else it.copy(servers = r.value, serversLoading = false)
                 }
-                is Reply.Err -> _state.update { it.copy(serversError = r.message, serversLoading = false) }
+                is Reply.Err -> _state.update {
+                    if (it.selectedSource != source) it else it.copy(serversError = r.message, serversLoading = false)
+                }
             }
         }
     }
@@ -160,19 +177,19 @@ class EpisodesViewModel(
 
     /** Make sure the show is in the library (so it has title/mode/total), then run [block] on it. */
     private fun act(block: suspend (LibraryEntry) -> Reply<LibraryEntry>) {
-        scope.launch {
+        scope.launch { actions.withLock {
             var entry = _state.value.entry
             if (entry == null) {
                 when (val up = backend.libraryUpsert(id, title, mode, numbers.size.takeIf { it > 0 })) {
                     is Reply.Ok -> entry = up.value
-                    is Reply.Err -> { _state.update { it.copy(actionError = up.message) }; return@launch }
+                    is Reply.Err -> { _state.update { it.copy(actionError = up.message) }; return@withLock }
                 }
             }
             when (val r = block(entry)) {
                 is Reply.Ok -> _state.update { it.copy(entry = r.value, episodes = cells(numbers, r.value), actionError = null) }
                 is Reply.Err -> _state.update { it.copy(entry = entry, actionError = r.message) }
             }
-        }
+        } }
     }
 
     override fun onCleared() { scope.cancel() }
