@@ -64,7 +64,9 @@ class Media3Downloader(
             spec.withAdditionalHeaders(headers.get())
         }
 
-    val manager = DownloadManager(context, database, cache, upstream, Executors.newFixedThreadPool(2)).apply {
+    // HLS segments are fetched on this pool: one thread per segment in flight. 6, like the Python
+    // proxy's workers against the same CDNs (2 left a 400 Mb link at about 5 Mb/s on the phone).
+    val manager = DownloadManager(context, database, cache, upstream, Executors.newFixedThreadPool(SEGMENT_THREADS)).apply {
         maxParallelDownloads = 1
         // Nothing runs unless the worker asks: a download left from a killed run has no headers.
         pauseDownloads()
@@ -89,7 +91,7 @@ class Media3Downloader(
             .forEach { manager.removeDownload(it.request.id) }
 
         val request = try {
-            buildRequest(id, stream, meta, hd)
+            buildRequest(id, stream, meta, hd) ?: return@withContext DownloadOutcome.Unsupported
         } catch (e: IOException) {
             return@withContext classify(e)
         }
@@ -152,7 +154,8 @@ class Media3Downloader(
         }
     }
 
-    private suspend fun buildRequest(id: String, stream: Stream, meta: DownloadMeta, hd: Boolean): DownloadRequest {
+    /** Null when the phone cannot decode any of the stream's video tracks. */
+    private suspend fun buildRequest(id: String, stream: Stream, meta: DownloadMeta, hd: Boolean): DownloadRequest? {
         val data = meta.toJson()
         if (!isHls(stream)) return DownloadRequest.Builder(id, Uri.parse(stream.url)).setData(data).build()
         val item = MediaItem.Builder().setUri(stream.url).setMimeType(MimeTypes.APPLICATION_M3U8).build()
@@ -171,16 +174,26 @@ class Media3Downloader(
             val text = mutableSetOf<String>()
             for (period in 0 until helper.periodCount) {
                 val heights = mutableListOf<Int>()
+                var videoTracks = 0
+                var playable = 0
                 for (group in helper.getTracks(period).groups) {
                     for (i in 0 until group.length) {
                         val format = group.getTrackFormat(i)
                         when (group.type) {
-                            C.TRACK_TYPE_VIDEO -> if (format.height > 0) heights += format.height
+                            C.TRACK_TYPE_VIDEO -> {
+                                videoTracks++
+                                // Only what this phone's decoders can play (10-bit H.264 often cannot).
+                                if (group.isTrackSupported(i)) {
+                                    playable++
+                                    if (format.height > 0) heights += format.height
+                                }
+                            }
                             C.TRACK_TYPE_AUDIO -> format.language?.let(audio::add)
                             C.TRACK_TYPE_TEXT -> format.language?.let(text::add)
                         }
                     }
                 }
+                if (DownloadRules.videoUnsupported(videoTracks, playable)) return null
                 val maxHeight = DownloadRules.pickVideoHeight(heights, hd) ?: Int.MAX_VALUE
                 helper.clearTrackSelections(period)
                 helper.addTrackSelection(
@@ -188,6 +201,7 @@ class Media3Downloader(
                     DownloadHelper.getDefaultTrackSelectorParameters(context).buildUpon()
                         .setMaxVideoSize(Int.MAX_VALUE, maxHeight)
                         .setForceHighestSupportedBitrate(true)
+                        .setExceedRendererCapabilitiesIfNecessary(false)
                         .build(),
                 )
             }
@@ -266,5 +280,6 @@ class Media3Downloader(
         val EXPIRED_CODES = setOf(403, 404, 410)
         const val NETWORK_GRACE_MS = 30_000L
         const val REMOVE_TIMEOUT_MS = 15_000L
+        const val SEGMENT_THREADS = 6
     }
 }

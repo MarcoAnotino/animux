@@ -33,4 +33,11 @@ class DownloadRulesTest {
         assertFalse(DownloadRules.mustReplace("https://a/1", false, "https://a/1"))
         assertFalse(DownloadRules.mustReplace("https://a/1", true, "https://a/2"))
     }
+
+    /** A stream whose video the phone cannot decode (e.g. 10-bit H.264) is not worth downloading. */
+    @Test fun videoIsUnsupportedOnlyWhenNoVideoTrackCanPlay() {
+        assertTrue(DownloadRules.videoUnsupported(videoTracks = 1, supportedVideoTracks = 0))
+        assertFalse(DownloadRules.videoUnsupported(videoTracks = 3, supportedVideoTracks = 1))
+        assertFalse(DownloadRules.videoUnsupported(videoTracks = 0, supportedVideoTracks = 0)) // audio-only or unknown
+    }
 }

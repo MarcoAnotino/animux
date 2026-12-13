@@ -307,4 +307,15 @@ class DownloadWorkerTest {
         w.runUntilEmpty()
         assertEquals(false, duringRun)
     }
+
+    @Test fun unsupportedVideoFailsAtOnceWithoutRetry() = runTest {
+        enqueue("1", "2")
+        downloader.outcomes[key("1").id] = ArrayDeque(listOf(DownloadOutcome.Unsupported))
+        val w = worker()
+        w.runUntilEmpty()
+        assertEquals(1, log.count { it == "resolve:1" })
+        assertTrue(queue.entries().single { it.key == key("1") }.failed)
+        assertTrue(key("2").id in downloader.completed)
+        assertEquals("Frieren ep 1: formato de video no compatible con este teléfono", w.state.value.message)
+    }
 }

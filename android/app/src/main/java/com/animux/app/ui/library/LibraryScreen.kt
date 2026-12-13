@@ -133,8 +133,8 @@ private fun LazyListScope.downloadsTab(
     val pad = Modifier.padding(horizontal = 20.dp)
     s.downloadActive?.let { a ->
         item(key = "active") {
-            val label = DownloadKey.parse(a.id)?.let { "${a.title} · ep ${it.episode}" } ?: a.title
-            PendingRow(label, "${a.percent.toInt().coerceIn(0, 100)}%", Cyan, pad) { vm.cancelDownload(a.id) }
+            // The worker's title already reads "<serie> ep N".
+            PendingRow(a.title, "${a.percent.toInt().coerceIn(0, 100)}%", Cyan, pad) { vm.cancelDownload(a.id) }
         }
     }
     items(s.downloadQueue, key = { "q:" + it.key.id }) { q ->

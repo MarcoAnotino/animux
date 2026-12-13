@@ -27,6 +27,9 @@ object DownloadRules {
      * An unfinished download whose URL differs from the new resolve is removed before the new one is
      * added. Media3 would otherwise merge them, and the old URL's bytes stay in the cache unreachable.
      */
+    /** Video tracks exist and the phone can decode none of them (no tracks at all: nothing to judge). */
+    fun videoUnsupported(videoTracks: Int, supportedVideoTracks: Int): Boolean = videoTracks > 0 && supportedVideoTracks == 0
+
     fun mustReplace(existingUri: String?, existingCompleted: Boolean, newUri: String): Boolean =
         existingUri != null && !existingCompleted && existingUri != newUri
 }

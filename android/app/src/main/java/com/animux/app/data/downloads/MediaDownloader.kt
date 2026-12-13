@@ -17,6 +17,8 @@ sealed interface DownloadOutcome {
     data object WaitingForNetwork : DownloadOutcome
     /** Free space fell under [DownloadRules.MIN_FREE_WHILE_DOWNLOADING]; the partial bytes were removed. */
     data object LowSpace : DownloadOutcome
+    /** The phone cannot decode any of the stream's video tracks (e.g. 10-bit H.264); nothing was downloaded. */
+    data object Unsupported : DownloadOutcome
 }
 
 /** The media side of downloads, behind an interface so [DownloadWorker] runs on the JVM. Media3 in production. */

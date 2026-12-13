@@ -127,6 +127,9 @@ class DownloadWorker(
                         downloader.remove(id)
                         return fail(id, label, MAX_ATTEMPTS, "episodio de más de 3 GB", connection = false)
                     }
+                    // Another resolve of the same source would bring the same file.
+                    DownloadOutcome.Unsupported ->
+                        return fail(id, label, MAX_ATTEMPTS, "formato de video no compatible con este teléfono", connection = false)
                     DownloadOutcome.Expired -> "el enlace caducó"
                     is DownloadOutcome.Failed -> { connection = outcome.connection; outcome.message }
                 }
