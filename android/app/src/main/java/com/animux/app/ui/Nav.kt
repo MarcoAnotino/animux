@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -139,30 +141,37 @@ fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, modifier: Modi
         composable(Routes.BUSCAR) { Placeholder("buscar") }
         composable(Routes.BIBLIOTECA) { Placeholder("biblioteca") }
         composable(Routes.AJUSTES) { Placeholder("ajustes") }
-        composable(
-            Routes.EPISODES,
-            arguments = listOf(
-                navArgument("id") { type = NavType.StringType },
-                navArgument("title") { type = NavType.StringType; defaultValue = "" },
-                navArgument("mode") { type = NavType.StringType; defaultValue = Mode.SUB_ES.name },
-            ),
-        ) { entry ->
-            Placeholder("episodios ${entry.arguments?.getString("id").orEmpty()}")
-        }
-        composable(
-            Routes.PLAYER,
-            arguments = listOf(
-                navArgument("id") { type = NavType.StringType },
-                navArgument("episode") { type = NavType.StringType },
-                navArgument("title") { type = NavType.StringType; defaultValue = "" },
-                navArgument("mode") { type = NavType.StringType; defaultValue = Mode.SUB_ES.name },
-                navArgument("source") { type = NavType.StringType; defaultValue = "auto" },
-                navArgument("server") { type = NavType.StringType; defaultValue = "auto" },
-            ),
-        ) { entry ->
-            Placeholder("reproductor ${entry.arguments?.getString("episode").orEmpty()}")
-        }
+        detailDestinations(
+            episodes = { entry -> Placeholder("episodios ${entry.arguments?.getString("id").orEmpty()}") },
+            player = { entry -> Placeholder("reproductor ${entry.arguments?.getString("episode").orEmpty()}") },
+        )
     }
+}
+
+/** Episodes and player destinations with their real argument definitions; also used by the instrumented route test. */
+fun NavGraphBuilder.detailDestinations(
+    episodes: @Composable (NavBackStackEntry) -> Unit,
+    player: @Composable (NavBackStackEntry) -> Unit,
+) {
+    composable(
+        Routes.EPISODES,
+        arguments = listOf(
+            navArgument("id") { type = NavType.StringType },
+            navArgument("title") { type = NavType.StringType; defaultValue = "" },
+            navArgument("mode") { type = NavType.StringType; defaultValue = Mode.SUB_ES.name },
+        ),
+    ) { episodes(it) }
+    composable(
+        Routes.PLAYER,
+        arguments = listOf(
+            navArgument("id") { type = NavType.StringType },
+            navArgument("episode") { type = NavType.StringType },
+            navArgument("title") { type = NavType.StringType; defaultValue = "" },
+            navArgument("mode") { type = NavType.StringType; defaultValue = Mode.SUB_ES.name },
+            navArgument("source") { type = NavType.StringType; defaultValue = "auto" },
+            navArgument("server") { type = NavType.StringType; defaultValue = "auto" },
+        ),
+    ) { player(it) }
 }
 
 @Composable
