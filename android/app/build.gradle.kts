@@ -15,10 +15,42 @@ android {
         applicationId = "com.animux.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+        manifestPlaceholders["appLabel"] = "animux"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
+    }
+
+    // Release signing comes only from the environment (android/scripts/build-release.sh fills it from
+    // the macOS Keychain). No env, no signing config: the preReleaseBuild check below fails the build
+    // instead of producing an unsigned or debug-signed release (SEC-14).
+    val releaseKeystore = providers.environmentVariable("ANIMUX_KEYSTORE").orNull
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = providers.environmentVariable("ANIMUX_KEYSTORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("ANIMUX_KEY_ALIAS").orNull ?: "animux"
+                keyPassword = providers.environmentVariable("ANIMUX_KEYSTORE_PASSWORD").orNull
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
+        }
+        getByName("debug") {
+            // Test builds install next to the user's release app and never touch its data.
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            manifestPlaceholders["appLabel"] = "animux dev"
+        }
     }
 
     // BuildConfig.DEBUG gates diagnostic logs out of release builds (SEC-11).
@@ -87,4 +119,15 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20260814")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+}
+
+// SEC-14: a release must be signed with the user's key, never unsigned or with the debug key.
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    val keystore = providers.environmentVariable("ANIMUX_KEYSTORE")
+    val password = providers.environmentVariable("ANIMUX_KEYSTORE_PASSWORD")
+    doFirst {
+        if (!keystore.isPresent || !password.isPresent) {
+            throw GradleException("release signing not configured: run android/scripts/build-release.sh")
+        }
+    }
 }

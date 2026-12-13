@@ -24,3 +24,7 @@ __pycache__/
 *~
 __pycache__/
 *.pyc
+
+# Signing keys never belong in the repo
+*.jks
+*.keystore
