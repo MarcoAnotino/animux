@@ -150,7 +150,11 @@ class _SpeedSelection:
         if not _is_hls_result(result):
             self._final = result
             return True
-        measured = self._probe(result.get("url", ""), result.get("referer", ""))
+        measured = self._probe(
+            result.get("url", ""),
+            result.get("referer", ""),
+            origin=result.get("origin", ""),
+        )
         ratio = getattr(measured, "ratio", None)
         if ratio is None:
             if self._slow:

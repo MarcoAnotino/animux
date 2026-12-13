@@ -1,6 +1,9 @@
 
+import contextlib
+import io
 import unittest
 
+import extractor as extractor_cli
 from extractor import AnimeExtractor, parse_command_options
 from extractors.base import SUPPORTED_SOURCES, _split_source_id
 
@@ -181,3 +184,14 @@ if __name__ == "__main__":
     unittest.main()
 
 
+
+
+class EpisodeOutputTests(unittest.TestCase):
+    def test_episode_output_prints_origin_line(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            extractor_cli.print_episode_result({
+                "url": "https://x/m.m3u8", "extractor": "miruro",
+                "referer": "https://r/", "origin": "https://r",
+            })
+        self.assertIn("origin >https://r", out.getvalue().splitlines())

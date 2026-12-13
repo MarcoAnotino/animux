@@ -302,6 +302,7 @@ animux_anime_extractor='{fake}'
 player_function='{player}'
 episode='{url}'
 refr_flag='--referrer=https://site.example/'
+provider_origin=''
 provider_protocol=''
 selected_protocol=''
 {extra}
@@ -330,6 +331,22 @@ printf '%s|%s' "$_animux_play_url" "$(cat '{tmp}/args' 2>/dev/null)"
                     ["hls-proxy", "--referer", "https://site.example/",
                      "https://cdn.example/x/master.m3u8?token=1"],
                 )
+
+    def test_origin_is_forwarded_to_the_proxy_when_present(self):
+        output = self.run_prepare(
+            "mpv", "https://cdn.example/x/master.m3u8", self.FAKE_PROXY,
+            extra="provider_origin=https://o.example",
+        )
+        _, args = output.split("|", 1)
+        self.assertEqual(
+            args.split(),
+            ["hls-proxy", "--referer", "https://site.example/",
+             "--origin", "https://o.example", "https://cdn.example/x/master.m3u8"],
+        )
+
+    def test_direct_mpv_and_iina_receive_origin_header(self):
+        self.assertIn("${provider_origin:+--http-header-fields=Origin:$provider_origin}", self.source)
+        self.assertIn("${provider_origin:+--mpv-http-header-fields=Origin:$provider_origin}", self.source)
 
     def test_protocol_metadata_marks_extensionless_hls(self):
         output = self.run_prepare(

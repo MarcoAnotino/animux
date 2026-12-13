@@ -53,6 +53,7 @@ class HlsPrefetchProxy:
         url,
         referer="",
         *,
+        origin="",
         workers=6,
         ahead=8,
         idle_timeout=900.0,
@@ -61,6 +62,7 @@ class HlsPrefetchProxy:
     ):
         self.upstream_url = url
         self.referer = referer or ""
+        self.origin = origin or ""
         self.workers = max(1, int(workers))
         self.ahead = max(0, int(ahead))
         self.idle_timeout = float(idle_timeout)
@@ -176,9 +178,9 @@ class HlsPrefetchProxy:
         headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
         if self.referer:
             headers["Referer"] = self.referer
-            parsed = urllib.parse.urlsplit(self.referer)
-            if parsed.scheme and parsed.netloc:
-                headers["Origin"] = f"{parsed.scheme}://{parsed.netloc}"
+        # Only when the source asks for it: some CDNs reject any Origin.
+        if self.origin:
+            headers["Origin"] = self.origin
         last_error = None
         for attempt in range(self.retries):
             if self._stopped.is_set():
@@ -326,13 +328,14 @@ def _make_handler(proxy):
     return Handler
 
 
-def run_proxy(url, referer="", idle_timeout=900.0, workers=6, ahead=8, out=None):
+def run_proxy(url, referer="", origin="", idle_timeout=900.0, workers=6, ahead=8, out=None):
     """Start the proxy, print its local URL on one line, and block."""
     import sys
 
     out = out or sys.stdout
     proxy = HlsPrefetchProxy(
-        url, referer, workers=workers, ahead=ahead, idle_timeout=idle_timeout
+        url, referer, origin=origin, workers=workers, ahead=ahead,
+        idle_timeout=idle_timeout,
     )
     proxy.start()
     out.write(proxy.url + "\n")

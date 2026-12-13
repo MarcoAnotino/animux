@@ -15,9 +15,11 @@ SEGMENT_SIZE = 200_000  # one-second segments -> 200 KB/s real bitrate
 class RateLimitedUpstream(http.server.BaseHTTPRequestHandler):
     chunk_delay = 0.0
     chunk_size = 8192
+    origins = []
     protocol_version = "HTTP/1.1"
 
     def do_GET(self):
+        RateLimitedUpstream.origins.append(self.headers.get("Origin"))
         path = self.path.split("?", 1)[0]
         if path == "/master.m3u8":
             body = (
@@ -73,6 +75,7 @@ class RateLimitedUpstream(http.server.BaseHTTPRequestHandler):
 class HlsThroughputProbeTests(unittest.TestCase):
     def setUp(self):
         RateLimitedUpstream.chunk_delay = 0.0
+        RateLimitedUpstream.origins = []
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), RateLimitedUpstream)
         self.server.daemon_threads = True
         self.server.low_requested = False
@@ -100,6 +103,15 @@ class HlsThroughputProbeTests(unittest.TestCase):
         self.assertLess(result.ratio, 1.0)
         self.assertGreater(result.ratio, 0.2)
 
+    def test_probe_sends_origin_only_when_given(self):
+        probe_hls_throughput(self.url, origin="https://o.example", max_bytes=8192, timeout=2.0)
+        self.assertTrue(RateLimitedUpstream.origins)
+        self.assertTrue(all(o == "https://o.example" for o in RateLimitedUpstream.origins))
+        RateLimitedUpstream.origins = []
+        probe_hls_throughput(self.url, max_bytes=8192, timeout=2.0)
+        self.assertTrue(RateLimitedUpstream.origins)
+        self.assertTrue(all(o is None for o in RateLimitedUpstream.origins))
+
     def test_unreachable_stream_is_not_ok(self):
         result = probe_hls_throughput("http://127.0.0.1:9/master.m3u8", timeout=0.5)
         self.assertFalse(result.ok)
@@ -113,7 +125,7 @@ class HlsThroughputProbeTests(unittest.TestCase):
         self.assertLess(result.bytes_per_second, 200_000)
 
 
-def make_source(name, url, calls, ext="m3u8"):
+def make_source(name, url, calls, ext="m3u8", origin=""):
     class Source:
         site_name = name
         supports_dub = True
@@ -127,22 +139,27 @@ def make_source(name, url, calls, ext="m3u8"):
 
         def get_episode(self, ident, episode, dub=False):
             calls.append(name)
-            return {"url": url, "extractor": name, "ext": ext}
+            result = {"url": url, "extractor": name, "ext": ext}
+            if origin:
+                result["origin"] = origin
+            return result
 
     return Source
 
 
 class SpeedAwareSourceSelectionTests(unittest.TestCase):
-    def run_selection(self, sources, ratios, env=None):
+    def run_selection(self, sources, ratios, env=None, origin=""):
         calls = []
         probed = []
+        self.probe_origins = []
         classes = tuple(
-            make_source(name, url, calls, ext) for name, url, ext in sources
+            make_source(name, url, calls, ext, origin) for name, url, ext in sources
         )
         extractor = AnimeExtractor(classes)
 
         def fake_probe(url, referer="", **kwargs):
             probed.append(url)
+            self.probe_origins.append(kwargs.get("origin"))
             ratio = ratios.get(url)
             if ratio is None:
                 return HlsThroughput(False)
@@ -210,6 +227,14 @@ class SpeedAwareSourceSelectionTests(unittest.TestCase):
         )
         self.assertEqual(result["extractor"], "jkanime")
         self.assertEqual(calls, ["jkanime"])
+
+    def test_result_origin_is_passed_to_the_probe(self):
+        self.run_selection(
+            [("jkanime", "https://a/m.m3u8", "m3u8")],
+            {"https://a/m.m3u8": 3.0},
+            origin="https://o.example",
+        )
+        self.assertEqual(self.probe_origins, ["https://o.example"])
 
     def test_speed_check_can_be_disabled(self):
         result, calls, probed = self.run_selection(

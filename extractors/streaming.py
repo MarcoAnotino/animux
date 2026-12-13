@@ -244,15 +244,17 @@ _PROBE_USER_AGENT = (
 )
 
 
-def _probe_headers(referer):
+def _probe_headers(referer, origin=""):
     headers = {"User-Agent": _PROBE_USER_AGENT, "Accept": "*/*"}
     if referer:
         headers["Referer"] = referer
+    if origin:
+        headers["Origin"] = origin
     return headers
 
 
-def _read_playlist(url, referer, timeout):
-    request = urllib.request.Request(url, headers=_probe_headers(referer))
+def _read_playlist(url, referer, timeout, origin=""):
+    request = urllib.request.Request(url, headers=_probe_headers(referer, origin))
     with urllib.request.urlopen(request, timeout=timeout) as response:
         body = response.read(2_097_152)
         return body.decode("utf-8", errors="replace"), response.geturl()
@@ -292,10 +294,10 @@ def _media_segments(text, base_url):
     return segments
 
 
-def _download_segment(url, referer, max_bytes, deadline, clock):
+def _download_segment(url, referer, max_bytes, deadline, clock, origin=""):
     request = urllib.request.Request(
         url,
-        headers={**_probe_headers(referer), "Range": f"bytes=0-{max_bytes - 1}"},
+        headers={**_probe_headers(referer, origin), "Range": f"bytes=0-{max_bytes - 1}"},
     )
     started = clock()
     first_byte = None
@@ -323,6 +325,7 @@ def probe_hls_throughput(
     url,
     referer="",
     *,
+    origin="",
     segments=3,
     max_bytes=524_288,
     timeout=6.0,
@@ -337,10 +340,10 @@ def probe_hls_throughput(
     """
     deadline = clock() + float(timeout)
     try:
-        text, base_url = _read_playlist(url, referer, timeout)
+        text, base_url = _read_playlist(url, referer, timeout, origin)
         variant = _best_variant(text, base_url)
         if variant is not None:
-            text, base_url = _read_playlist(variant[1], referer, timeout)
+            text, base_url = _read_playlist(variant[1], referer, timeout, origin)
         media = _media_segments(text, base_url)
     except Exception:
         return HlsThroughput(False)
@@ -356,7 +359,8 @@ def probe_hls_throughput(
     try:
         futures = [
             executor.submit(
-                _download_segment, seg_url, referer, int(max_bytes), deadline, clock
+                _download_segment, seg_url, referer, int(max_bytes), deadline,
+                clock, origin,
             )
             for _, seg_url in chosen
         ]

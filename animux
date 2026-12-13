@@ -1670,7 +1670,7 @@ animux_prepare_play_url() {
     [ -x "${animux_anime_extractor:-}" ] || return 0
     _animux_proxy_out="$(mktemp "${TMPDIR:-/tmp}/animux-hls.XXXXXX")" || return 0
     nohup "$animux_anime_extractor" hls-proxy --referer "${refr_flag#--referrer=}" \
-        "$episode" >"$_animux_proxy_out" 2>/dev/null &
+        ${provider_origin:+--origin "$provider_origin"} "$episode" >"$_animux_proxy_out" 2>/dev/null &
     _animux_proxy_pid=$!
     _animux_proxy_wait=0
     while [ "$_animux_proxy_wait" -lt 100 ]; do
@@ -3429,6 +3429,7 @@ python_extractor_stream() {
     provider_audio_lang=""
     provider_subtitle_url=""
     provider_subtitle_lang=""
+    provider_origin=""
     provider_episode_url=""
     provider_series_url=""
     current_candidate_id=""
@@ -3482,6 +3483,7 @@ python_extractor_stream() {
     current_stable_quality="$(printf "%s\n" "$stream_output" | sed -n 's/^stable_quality >//p' | head -n1)"
     current_quality_reason="$(printf "%s\n" "$stream_output" | sed -n 's/^quality_reason >//p' | head -n1)"
     provider_referrer="$(printf "%s\n" "$stream_output" | sed -n 's/^referer >//p' | head -n1)"
+    provider_origin="$(printf "%s\n" "$stream_output" | sed -n 's/^origin >//p' | head -n1)"
     provider_audio_lang="$(printf "%s\n" "$stream_output" | sed -n 's/^audio_lang >//p' | head -n1)"
     provider_subtitle_url="$(printf "%s\n" "$stream_output" | sed -n 's/^subtitle_url >//p' | head -n1)"
     provider_subtitle_lang="$(printf "%s\n" "$stream_output" | sed -n 's/^subtitle_lang >//p' | head -n1)"
@@ -4274,6 +4276,7 @@ reset_stream_state() {
     provider_audio_lang=""
     provider_subtitle_url=""
     provider_subtitle_lang=""
+    provider_origin=""
     provider_episode_url=""
     provider_series_url=""
     selected_format_id=""
@@ -4420,12 +4423,12 @@ play_episode() {
             ;;
         mpv*)
             if [ "$no_detach" = 0 ]; then
-                nohup $player_function $skip_flag $stream_player_options $_animux_audio_flag $_animux_subtitle_flag --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$_animux_play_url" $refr_flag >/dev/null 2>&1 &
+                nohup $player_function $skip_flag $stream_player_options $_animux_audio_flag $_animux_subtitle_flag ${provider_origin:+--http-header-fields=Origin:$provider_origin} --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$_animux_play_url" $refr_flag >/dev/null 2>&1 &
                 _animux_player_pid=$!
                 kill -0 "$_animux_player_pid" 2>/dev/null ||
                     playback_succeeded=0
             else
-                $player_function $skip_flag $stream_player_options $_animux_audio_flag $_animux_subtitle_flag $refr_flag --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$_animux_play_url"
+                $player_function $skip_flag $stream_player_options $_animux_audio_flag $_animux_subtitle_flag ${provider_origin:+--http-header-fields=Origin:$provider_origin} $refr_flag --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$_animux_play_url"
                 mpv_exitcode=$?
                 [ "$mpv_exitcode" -eq 0 ] || playback_succeeded=0
                 [ "$exit_after_play" = 1 ] && [ -z "$range" ] && exit "$mpv_exitcode"
@@ -4437,9 +4440,9 @@ play_episode() {
             [ -n "$refr_flag" ] && refr_flag="--mpv-${refr_flag#--}"
             if pgrep -f "IINA" >/dev/null 2>&1; then
                 # omit --keep-running when an IINA instance exists to prevent hanging
-                nohup $player_function --no-stdin $stream_player_options --mpv-tls-verify=no --mpv-force-media-title="${allanime_title}Episode ${ep_no}" $_animux_iina_audio_flag $_animux_iina_subtitle_flag $refr_flag "$_animux_play_url" >/dev/null 2>&1 &
+                nohup $player_function --no-stdin $stream_player_options --mpv-tls-verify=no --mpv-force-media-title="${allanime_title}Episode ${ep_no}" $_animux_iina_audio_flag $_animux_iina_subtitle_flag ${provider_origin:+--mpv-http-header-fields=Origin:$provider_origin} $refr_flag "$_animux_play_url" >/dev/null 2>&1 &
             else
-                nohup $player_function --no-stdin $stream_player_options --mpv-tls-verify=no --keep-running --mpv-force-media-title="${allanime_title}Episode ${ep_no}" $_animux_iina_audio_flag $_animux_iina_subtitle_flag $refr_flag "$_animux_play_url" >/dev/null 2>&1 &
+                nohup $player_function --no-stdin $stream_player_options --mpv-tls-verify=no --keep-running --mpv-force-media-title="${allanime_title}Episode ${ep_no}" $_animux_iina_audio_flag $_animux_iina_subtitle_flag ${provider_origin:+--mpv-http-header-fields=Origin:$provider_origin} $refr_flag "$_animux_play_url" >/dev/null 2>&1 &
             fi
             ;;
         flatpak_mpv) flatpak run io.mpv.Mpv --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$episode" $refr_flag >/dev/null 2>&1 & ;;
@@ -4997,6 +5000,7 @@ provider_referrer="https://jkanime.net"
 provider_audio_lang=""
 provider_subtitle_url=""
 provider_subtitle_lang=""
+provider_origin=""
 allanime_base="allanime.day"
 allanime_api="https://api.mkissa.net"
 allanime_query_hash="f4662f4b7510b26795dd53ef824a0bf1740fbbc5d1273fab18222ac831bca8d0"

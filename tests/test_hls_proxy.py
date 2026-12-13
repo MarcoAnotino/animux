@@ -38,6 +38,7 @@ def segment_body(path):
 class Upstream(http.server.BaseHTTPRequestHandler):
     requests = []
     referers = []
+    origins = []
     lock = threading.Lock()
     delay = 0.0
 
@@ -45,6 +46,7 @@ class Upstream(http.server.BaseHTTPRequestHandler):
         with self.lock:
             self.requests.append(self.path)
             self.referers.append(self.headers.get("Referer", ""))
+            self.origins.append(self.headers.get("Origin"))
         path = self.path.split("?", 1)[0]
         if path == "/hls/master.m3u8":
             body = MASTER.encode()
@@ -71,6 +73,7 @@ class HlsPrefetchProxyTests(unittest.TestCase):
     def setUp(self):
         Upstream.requests = []
         Upstream.referers = []
+        Upstream.origins = []
         Upstream.delay = 0.0
         self.upstream = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
         threading.Thread(target=self.upstream.serve_forever, daemon=True).start()
@@ -162,6 +165,22 @@ class HlsPrefetchProxyTests(unittest.TestCase):
         self.assertIn("/hls/video/1080/playlist.m3u8?token=abc", Upstream.requests)
         self.assertTrue(all("token=abc" in p for p in self.upstream_segment_requests()))
 
+    def test_origin_is_sent_only_when_given(self):
+        self.get(self.segment_urls()[0])
+        self.assertTrue(Upstream.origins)
+        self.assertTrue(all(o is None for o in Upstream.origins))
+
+    def test_explicit_origin_reaches_every_upstream_request(self):
+        self.proxy.stop()
+        self.proxy = HlsPrefetchProxy(
+            self.master_url, referer="https://site.example/",
+            origin="https://site.example", workers=2, ahead=2,
+        )
+        self.proxy.start()
+        self.get(self.segment_urls()[0])
+        self.assertTrue(Upstream.origins)
+        self.assertTrue(all(o == "https://site.example" for o in Upstream.origins))
+
     def test_unknown_paths_return_404(self):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.get(self.proxy.url.rsplit("/", 1)[0] + "/nope")
@@ -175,7 +194,8 @@ class HlsProxyCommandTests(HlsPrefetchProxyTests):
         root = pathlib.Path(__file__).resolve().parents[1]
         self.process = subprocess.Popen(
             [str(root / "anime-extractor"), "hls-proxy",
-             "--referer", "https://site.example/", "--idle-timeout", "30",
+             "--referer", "https://site.example/", "--origin", "https://site.example",
+             "--idle-timeout", "30",
              self.master_url],
             stdout=subprocess.PIPE, text=True,
         )
@@ -196,6 +216,7 @@ class HlsProxyCommandTests(HlsPrefetchProxyTests):
         first = [u for u in self.local_uris(media) if not u.endswith(".key")][0]
         self.assertEqual(self.get(first), segment_body("/hls/video/1080/00000.ts"))
         self.assertTrue(all(ref == "https://site.example/" for ref in Upstream.referers))
+        self.assertTrue(all(o == "https://site.example" for o in Upstream.origins))
 
     # Inherited proxy-object tests are covered above; skip them here.
     test_master_and_media_playlists_point_only_to_the_local_proxy = None
@@ -205,6 +226,8 @@ class HlsProxyCommandTests(HlsPrefetchProxyTests):
     test_seeking_far_ahead_prefetches_from_the_new_position = None
     test_upstream_requests_keep_referer_and_query_tokens = None
     test_unknown_paths_return_404 = None
+    test_origin_is_sent_only_when_given = None
+    test_explicit_origin_reaches_every_upstream_request = None
 
 
 class HlsPrefetchProxyLifetimeTests(unittest.TestCase):

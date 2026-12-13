@@ -159,6 +159,8 @@ def print_episode_result(result, include_server=False):
             print("series_url >" + result["series_url"])
     if result.get("referer"):
         print("referer >" + result["referer"])
+    if result.get("origin"):
+        print("origin >" + result["origin"])
     for key in ("audio_lang", "subtitle_url", "subtitle_lang"):
         if result.get(key):
             print(f"{key} >{result[key]}")
@@ -179,12 +181,13 @@ def print_episode_result(result, include_server=False):
 
 
 def hls_proxy_command(args):
-    """hls-proxy [--referer URL] [--idle-timeout SECS] [--workers N] [--ahead N] <url>"""
+    """hls-proxy [--referer URL] [--origin ORIGIN] [--idle-timeout SECS] [--workers N] [--ahead N] <url>"""
     from extractors.hls_proxy import run_proxy
 
-    options = {"referer": "", "idle_timeout": 900.0, "workers": 6, "ahead": 8}
+    options = {"referer": "", "origin": "", "idle_timeout": 900.0, "workers": 6, "ahead": 8}
     converters = {
         "--referer": ("referer", str),
+        "--origin": ("origin", str),
         "--idle-timeout": ("idle_timeout", float),
         "--workers": ("workers", int),
         "--ahead": ("ahead", int),
@@ -206,7 +209,7 @@ def hls_proxy_command(args):
         index += 1
     if len(positional) != 1 or not positional[0].startswith(("http://", "https://")):
         print(
-            "Usage: extractor.py hls-proxy [--referer URL] [--idle-timeout SECS] "
+            "Usage: extractor.py hls-proxy [--referer URL] [--origin ORIGIN] [--idle-timeout SECS] "
             "[--workers N] [--ahead N] <url>",
             file=sys.stderr,
         )
@@ -224,7 +227,7 @@ def main():
         print("       extractor.py sources [--lang en|es] [--dub] <id> <episode> [title]", file=sys.stderr)
         print("       extractor.py servers [--lang en|es] [--dub] [--source id] <id> <episode> [title]", file=sys.stderr)
         print("       extractor.py episode [--lang en|es] [--dub] [--source id] [--server id] <id> <episode> [title]", file=sys.stderr)
-        print("       extractor.py hls-proxy [--referer URL] [--idle-timeout SECS] <url>", file=sys.stderr)
+        print("       extractor.py hls-proxy [--referer URL] [--origin ORIGIN] [--idle-timeout SECS] <url>", file=sys.stderr)
         return 1
 
     args = sys.argv[1:]
