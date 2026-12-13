@@ -1,6 +1,8 @@
 package com.animux.app.ui.player
 
 import androidx.lifecycle.ViewModel
+import com.animux.app.data.downloads.DownloadKey
+import com.animux.app.data.downloads.OfflineCatalog
 import com.animux.app.data.isPlayableUrl
 import com.animux.app.data.AnimuxBackend
 import com.animux.app.data.Mode
@@ -52,6 +54,9 @@ fun previousEpisode(numbers: List<String>, current: String): String? {
     val i = list.indexOfEpisode(current)
     return if (i <= 0) null else list[i - 1]
 }
+
+/** A failed resolve with no network and no download of that episode. */
+const val OFFLINE_NOT_DOWNLOADED = "sin conexión y sin descarga"
 
 /** Same rule as the desktop orchestrator (`_is_hls_result`). */
 fun isHls(stream: Stream): Boolean =
@@ -110,6 +115,9 @@ class PlayerViewModel(
     dispatcher: CoroutineDispatcher,
     private val clock: () -> Long = System::currentTimeMillis,
     private val log: (String) -> Unit = {},
+    private val offline: OfflineCatalog = OfflineCatalog.NONE,
+    /** Whether any network is up; only used to word a failed resolve ("sin conexión y sin descarga"). */
+    private val online: () -> Boolean = { true },
 ) : ViewModel() {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     // Outlives onCleared: the last progress write and proxy_stop must run after the screen is gone.
@@ -199,10 +207,26 @@ class PlayerViewModel(
         if (stale(gen)) return
         val startS = startOverride ?: savedStart(t)
         if (stale(gen)) return
+        val downloaded = downloadedMeta(t, t.episode)
+        if (downloaded != null) {
+            log("RESOLVE offline ep=${t.episode} start=$startS")
+            playingPreloaded = false
+            _state.update { it.copy(resolving = false, status = "cargando descarga…", stream = null, hls = false) }
+            engine.prepare(
+                PlaybackRequest(
+                    url = "", hls = false, subtitlePath = downloaded.subtitlePath, subtitleMime = downloaded.subtitleMime,
+                    audioLang = downloaded.audioLang, startS = startS,
+                    subtitleLang = downloaded.subtitleLang.ifEmpty { t.mode.lang },
+                    subtitlesByDefault = downloaded.subtitlesByDefault,
+                    downloadId = downloaded.key.id,
+                ),
+            )
+            return
+        }
         val (reply, preloaded) = if (fresh) resolveFresh(t) to false else streamFor(t)
         val stream = when (reply) {
             is Reply.Ok -> reply.value
-            is Reply.Err -> return fail(gen, "$label: ${reply.message}")
+            is Reply.Err -> return fail(gen, if (online()) "$label: ${reply.message}" else OFFLINE_NOT_DOWNLOADED)
         }
         if (stale(gen)) return
         val name = stream.source.ifEmpty { label }
@@ -287,6 +311,10 @@ class PlayerViewModel(
         }
         return resolveFresh(t) to false
     }
+
+    /** A finished download for [episode], used only when no source or server was picked by hand. */
+    private fun downloadedMeta(t: Target, episode: String) =
+        if (t.source == AUTO && t.server == AUTO) offline.meta(DownloadKey(t.id, t.mode, episode).id) else null
 
     private suspend fun resolveFresh(t: Target): Reply<Stream> =
         backend.episode(t.id, t.episode, t.mode, t.title, t.source, t.server)
@@ -391,12 +419,20 @@ class PlayerViewModel(
             val list = numbers?.takeIf { numbersFor == t.id to t.mode }
                 ?: when (val r = backend.episodes(t.id, t.mode, t.title)) {
                     is Reply.Ok -> r.value.also { numbers = it; numbersFor = t.id to t.mode }
-                    is Reply.Err -> { log("EPISODES error=${r.message}"); return@launch }
+                    is Reply.Err -> {
+                        log("EPISODES error=${r.message}")
+                        // Offline: prev/next walk the downloaded episodes only (not cached, so online gets the full list).
+                        offline.episodes(t.id, t.mode).takeIf { it.isNotEmpty() } ?: return@launch
+                    }
                 }
             if (stale(gen)) return@launch
             val next = nextEpisode(list, t.episode)
             _state.update { it.copy(next = next, previous = previousEpisode(list, t.episode), nextLoading = next != null) }
             if (next == null) return@launch
+            if (downloadedMeta(t.copy(server = AUTO), next) != null) {
+                _state.update { it.copy(nextLoading = false, nextReady = true) }
+                return@launch
+            }
             val key = PreloadKey(t.id, next, t.source, AUTO)
             val p = preload?.takeIf { it.key == key } ?: run {
                 dropPreload()

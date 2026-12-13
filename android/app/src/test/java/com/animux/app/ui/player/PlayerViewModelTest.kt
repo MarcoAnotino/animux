@@ -7,6 +7,9 @@ import com.animux.app.data.Reply
 import com.animux.app.data.Resume
 import com.animux.app.data.Stream
 import com.animux.app.data.SubtitleFile
+import com.animux.app.data.downloads.DownloadKey
+import com.animux.app.data.downloads.DownloadMeta
+import com.animux.app.data.downloads.OfflineCatalog
 import com.animux.app.entry
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -383,5 +386,98 @@ class PlayerViewModelTest {
         assertTrue(engine.prepared.last().subtitlesByDefault)
         vm.openEp("1", Mode.DUB_EN); advanceUntilIdle()
         assertFalse(engine.prepared.last().subtitlesByDefault)
+    }
+
+    // ---- offline playback (downloads) ----
+
+    private class FakeOffline(val metas: List<DownloadMeta>) : OfflineCatalog {
+        override fun meta(id: String) = metas.firstOrNull { it.key.id == id }
+        override fun episodes(seriesId: String, mode: Mode) =
+            metas.filter { it.seriesId == seriesId && it.mode == mode }.map { it.episode }
+    }
+
+    private fun downloaded(ep: String, mode: Mode = Mode.SUB_EN) = DownloadMeta(
+        seriesId = "a1", seriesTitle = "Frieren", mode = mode, episode = ep,
+        subtitlePath = "/data/subs/$ep.ass", subtitleMime = "text/x-ssa", subtitleLang = mode.lang,
+        audioLang = "ja", referer = "", origin = "", subtitlesByDefault = !mode.dub,
+    )
+
+    private fun TestScope.offlineVm(vararg eps: String, online: Boolean = false) = PlayerViewModel(
+        backend, engine, StandardTestDispatcher(testScheduler),
+        offline = FakeOffline(eps.map { downloaded(it) }), online = { online },
+    )
+
+    @Test fun downloadedEpisodePlaysWithoutResolveOrProxy() = runTest {
+        val vm = offlineVm("3")
+        vm.openEp("3")
+        advanceUntilIdle()
+        assertTrue(backend.log.none { it.startsWith("episode") || it.startsWith("proxyStart") || it == "subtitle" })
+        val request = engine.prepared.single()
+        assertEquals(DownloadKey("a1", Mode.SUB_EN, "3").id, request.downloadId)
+        assertEquals("/data/subs/3.ass", request.subtitlePath)
+        assertEquals("text/x-ssa", request.subtitleMime)
+        assertTrue(request.subtitlesByDefault)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test fun explicitSourceChoiceStillResolvesOnline() = runTest {
+        val vm = offlineVm("3", online = true)
+        vm.openEp("3", source = "miruro")
+        advanceUntilIdle()
+        assertTrue(backend.log.any { it.startsWith("episode:3:miruro") })
+        assertEquals("", engine.prepared.single().downloadId)
+    }
+
+    @Test fun offlineNextOffersOnlyDownloadedEpisodes() = runTest {
+        backend.episodesReply = { _, _, _ -> Reply.Err("sin conexión") }
+        val vm = offlineVm("1", "2", "4")
+        vm.openEp("2")
+        advanceUntilIdle()
+        engine.emit(EngineEvent.Ready)
+        advanceUntilIdle()
+        assertEquals("4", vm.state.value.next)
+        assertEquals("1", vm.state.value.previous)
+        assertTrue(vm.state.value.nextReady)
+        assertTrue(backend.log.none { it.startsWith("episode:4") })
+    }
+
+    @Test fun downloadedNextIsNotPreloadedOverTheNetwork() = runTest {
+        backend.episodesReply = { _, _, _ -> Reply.Ok(listOf("1", "2", "3")) }
+        val vm = offlineVm("1", "2", online = true)
+        vm.openEp("1")
+        advanceUntilIdle()
+        engine.emit(EngineEvent.Ready)
+        advanceUntilIdle()
+        assertEquals("2", vm.state.value.next)
+        assertTrue(vm.state.value.nextReady)
+        assertTrue(backend.log.none { it.startsWith("episode:") })
+    }
+
+    @Test fun notDownloadedAndNoNetworkShowsOfflineMessage() = runTest {
+        backend.stream = { Reply.Err("Ninguna fuente devolvió el episodio. miruro: timed out") }
+        val vm = offlineVm("1", online = false)
+        vm.openEp("5")
+        advanceUntilIdle()
+        assertEquals("sin conexión y sin descarga", vm.state.value.error)
+    }
+
+    @Test fun resolveErrorWithNetworkKeepsTheProviderMessage() = runTest {
+        backend.stream = { Reply.Err("timed out") }
+        val vm = offlineVm(online = true)
+        vm.openEp("5")
+        advanceUntilIdle()
+        assertEquals("fuentes: timed out", vm.state.value.error)
+    }
+
+    @Test fun progressIsStillReportedForOfflinePlayback() = runTest {
+        val vm = offlineVm("3")
+        vm.openEp("3")
+        advanceUntilIdle()
+        engine.durationS = 1400.0
+        engine.emit(EngineEvent.Ready)
+        engine.positionS = 700.0
+        vm.onStop()
+        advanceUntilIdle()
+        assertEquals(Triple("3", 700.0, 1400.0), backend.progressCalls.last())
     }
 }

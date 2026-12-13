@@ -17,7 +17,10 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import com.animux.app.data.downloads.DownloadsRuntime
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -41,7 +44,7 @@ private val CAPTIONS = setOf(MimeTypes.APPLICATION_CEA608, MimeTypes.APPLICATION
  * real mime with SELECTION_FLAG_DEFAULT and the preferred audio language. One player per prepare.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-class AnimuxPlayer(context: Context) : PlaybackEngine {
+class AnimuxPlayer(context: Context, private val downloads: DownloadsRuntime? = null) : PlaybackEngine {
     private val context = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
     private val _player = MutableStateFlow<ExoPlayer?>(null)
@@ -80,8 +83,19 @@ class AnimuxPlayer(context: Context) : PlaybackEngine {
             .setTargetBufferBytes(256 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
+        // A finished download plays from the download cache only (nothing is written while playing).
+        val download = request.downloadId.takeIf { it.isNotEmpty() }?.let { downloads?.completedDownload(it) }
+        if (request.downloadId.isNotEmpty() && download == null) {
+            listener(EngineEvent.Failed("la descarga ya no está"))
+            return
+        }
         // DefaultDataSource reads file:// (the subtitle Python downloaded); an HTTP-only factory fails silently there.
-        val sources = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http))
+        val upstream = DefaultDataSource.Factory(context, http)
+        val dataSources: DataSource.Factory = if (download == null) upstream else CacheDataSource.Factory()
+            .setCache(downloads!!.cache)
+            .setUpstreamDataSourceFactory(upstream)
+            .setCacheWriteDataSinkFactory(null)
+        val sources = DefaultMediaSourceFactory(dataSources)
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
         val exo = ExoPlayer.Builder(context)
             .setLoadControl(loadControl)
@@ -99,8 +113,8 @@ class AnimuxPlayer(context: Context) : PlaybackEngine {
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !request.subtitlesByDefault)
             .build()
 
-        val item = MediaItem.Builder().setUri(request.url)
-        if (request.hls) item.setMimeType(MimeTypes.APPLICATION_M3U8)
+        val item = download?.request?.toMediaItem()?.buildUpon() ?: MediaItem.Builder().setUri(request.url)
+        if (download == null && request.hls) item.setMimeType(MimeTypes.APPLICATION_M3U8)
         if (request.subtitlePath.isNotEmpty()) {
             item.setSubtitleConfigurations(
                 listOf(

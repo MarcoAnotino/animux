@@ -14,6 +14,8 @@ data class PlaybackRequest(
     val subtitleLang: String = "",
     /** Sub modes show the subtitle track at once; dub modes start with text off (the menu turns it on). */
     val subtitlesByDefault: Boolean = true,
+    /** A finished download's id: play it from the download cache, with no network. */
+    val downloadId: String = "",
 )
 
 data class AudioTrack(val id: String, val label: String, val selected: Boolean)

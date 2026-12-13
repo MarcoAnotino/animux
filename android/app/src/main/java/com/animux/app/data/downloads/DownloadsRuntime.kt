@@ -29,7 +29,7 @@ class DownloadsRuntime(
     backend: AnimuxBackend,
     allowMobileData: () -> Boolean,
     hd: () -> Boolean,
-) {
+) : OfflineCatalog {
     private val app = context.applicationContext
     private val root = File(app.noBackupFilesDir, "downloads")
     private val subsDir = File(root, "subs")
@@ -99,7 +99,11 @@ class DownloadsRuntime(
     fun completedMetas(): List<DownloadMeta> = downloader.completedMetas()
 
     /** Metadata of a finished download, or null when [id] is not downloaded. */
-    fun meta(id: String): DownloadMeta? = downloader.completedDownload(id)?.request?.data?.let(DownloadMeta::fromJson)
+    override fun meta(id: String): DownloadMeta? =
+        downloader.completedDownload(id)?.request?.data?.let(DownloadMeta::fromJson)
+
+    override fun episodes(seriesId: String, mode: Mode): List<String> =
+        completedMetas().filter { it.seriesId == seriesId && it.mode == mode }.map { it.episode }
 
     fun completedDownload(id: String): Download? = downloader.completedDownload(id)
 

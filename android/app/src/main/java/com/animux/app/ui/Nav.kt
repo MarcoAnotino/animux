@@ -2,6 +2,7 @@ package com.animux.app.ui
 
 import android.net.Uri
 import android.util.Log
+import com.animux.app.AnimuxApplication
 import com.animux.app.BuildConfig
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -215,9 +216,12 @@ fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, settings: Sett
                 val context = LocalContext.current.applicationContext
                 val vm: PlayerViewModel = viewModel(factory = viewModelFactory {
                     initializer {
+                        val downloads = (context as AnimuxApplication).downloads
                         PlayerViewModel(
-                            backend, AnimuxPlayer(context), Dispatchers.Main.immediate,
+                            backend, AnimuxPlayer(context, downloads), Dispatchers.Main.immediate,
                             log = { if (BuildConfig.DEBUG) Log.i(PLAYER_TAG, it) },
+                            offline = downloads,
+                            online = { isOnline(context) },
                         ).also { it.open(id, title, episode, mode, source, server) }
                     }
                 })
@@ -256,4 +260,11 @@ fun NavGraphBuilder.detailDestinations(
             navArgument("server") { type = NavType.StringType; defaultValue = "auto" },
         ),
     ) { player(it) }
+}
+
+/** Any network with internet; only words the "sin conexión" error, never gates a request. */
+private fun isOnline(context: android.content.Context): Boolean {
+    val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+    return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
 }
