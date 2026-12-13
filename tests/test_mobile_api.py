@@ -477,9 +477,9 @@ class HomeFeedTests(unittest.TestCase):
 
     def test_fetch_home_latest_only_for_sub_es_and_sections_fail_alone(self):
         with mock.patch.object(mobile_api, "_post_json", side_effect=OSError("429")), \
-                mock.patch.object(mobile_api, "_get_text", return_value=AV1):
+                mock.patch.object(mobile_api, "_get_text", return_value=JK):
             feed = mobile_api._fetch_home("es", False)
-        self.assertEqual(len(feed["latest"]), 2)
+        self.assertEqual(len(feed["latest"]), 1)
         self.assertEqual(feed["airing"], [])
         with mock.patch.object(mobile_api, "_post_json", return_value={"data": {}}), \
                 mock.patch.object(mobile_api, "_get_text") as get:
@@ -487,12 +487,21 @@ class HomeFeedTests(unittest.TestCase):
             mobile_api._fetch_home("en", False)
         get.assert_not_called()
 
-    def test_fetch_home_falls_back_to_jkanime(self):
-        pages = {"https://animeav1.com/": "<html></html>", "https://jkanime.net/": JK}
+    def test_fetch_home_prefers_jkanime(self):
+        # JKAnime streams HLS fetched in parallel; AnimeAV1's mp4upload gave ~2 Mbps on one connection.
+        pages = {"https://animeav1.com/": AV1, "https://jkanime.net/": JK}
+        with mock.patch.object(mobile_api, "_post_json", return_value={"data": {}}), \
+                mock.patch.object(mobile_api, "_get_text", side_effect=lambda u: pages[u]) as get:
+            feed = mobile_api._fetch_home("es", False)
+        self.assertTrue(feed["latest"][0]["id"].startswith("jkanime:"))
+        self.assertEqual([c.args[0] for c in get.call_args_list], ["https://jkanime.net/"])
+
+    def test_fetch_home_falls_back_to_animeav1(self):
+        pages = {"https://jkanime.net/": "<html></html>", "https://animeav1.com/": AV1}
         with mock.patch.object(mobile_api, "_post_json", return_value={"data": {}}), \
                 mock.patch.object(mobile_api, "_get_text", side_effect=lambda u: pages[u]):
             feed = mobile_api._fetch_home("es", False)
-        self.assertTrue(feed["latest"][0]["id"].startswith("jkanime:"))
+        self.assertTrue(feed["latest"][0]["id"].startswith("animeav1:"))
 
     def test_fetch_home_raises_when_everything_failed(self):
         with mock.patch.object(mobile_api, "_post_json", side_effect=OSError("down")), \

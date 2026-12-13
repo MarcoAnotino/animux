@@ -685,7 +685,7 @@ Without the key's environment variables, Gradle refuses to build a release inste
 
 Below "continuar", Inicio shows what is new:
 
-- **últimos episodios** (sub es only): the episodes that just came out on AnimeAV1 (JKAnime if it fails), marked "nuevo" when they are from today. Tap one to play it.
+- **últimos episodios** (sub es only): the episodes that just came out on JKAnime (AnimeAV1 if it fails), marked "nuevo" when they are from today. Tap one to play it.
 - **en emisión**, **tendencias** and **próximos estrenos**, from AniList. Tap a title to search it in Buscar.
 
 The lists are kept for 30 minutes. Offline, the last ones (up to a day old) are shown, or the sections are hidden. "continuar" and "historial" never wait for them.

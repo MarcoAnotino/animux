@@ -46,9 +46,9 @@ animux to show what is new without searching first.
 
 ## Design
 
-- **Últimos episodios:** sub es only, from AnimeAV1's front page
-  (`/media/<slug>/<n>` links, cover from `cdn.animeav1.com`), JKAnime's front
-  page as fallback. Up to 12 items. Other modes hide the section: the English
+- **Últimos episodios:** sub es only, from JKAnime's front page, AnimeAV1's as
+  fallback (changed 2026-12-13 after the phone test: AnimeAV1's episodes played
+  from mp4upload at ~2 Mbps and stuttered; JKAnime's HLS measured 8.9 Mbps). Up to 12 items. Other modes hide the section: the English
   sources have no front-page list we use, and dub es lists are mixed. Item id
   `animeav1:https://animeav1.com/media/<slug>` so the player resolves it as a
   normal search result would. "nuevo" mark: the page says it came out

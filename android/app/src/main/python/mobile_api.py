@@ -240,9 +240,11 @@ def details(title):
 _HOME_FRESH_S = 1800
 _HOME_STALE_S = 86400
 _HOME_SECTIONS = ("latest", "airing", "trending", "upcoming")
+# JKAnime first: its episodes stream as HLS that the proxy fetches in parallel (8.9 Mbps
+# measured), while AnimeAV1's usually resolve to mp4upload, one slow connection (~2 Mbps).
 _HOME_LATEST_PAGES = (
-    ("https://animeav1.com/", _home.parse_animeav1_latest),
     ("https://jkanime.net/", _home.parse_jkanime_latest),
+    ("https://animeav1.com/", _home.parse_animeav1_latest),
 )
 
 
@@ -253,7 +255,8 @@ def _get_text(url):
 
 
 def _home_cache_path(lang, dub):
-    return Path(_cache_dir) / f"home_feed_{lang}_{'dub' if dub else 'sub'}.json"
+    # Bump the version when the feed's sources or shape change, so an old cache is not served.
+    return Path(_cache_dir) / f"home_feed_v2_{lang}_{'dub' if dub else 'sub'}.json"
 
 
 def _fetch_home(lang, dub):
