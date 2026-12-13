@@ -14,7 +14,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .base import BaseAnimeExtractor, ServerCandidate, _safe_url, _split_source_id
+from .base import MAX_PAGE_BYTES, BaseAnimeExtractor, ServerCandidate, _safe_url, _split_source_id
+from .safety import read_limited
 from .miruro_parse import (
     is_cloudflare_challenge,
     parse_episode_numbers,
@@ -43,10 +44,10 @@ class MiruroExtractor(BaseAnimeExtractor):
         )
         try:
             with self.opener.open(request, timeout=self.request_timeout) as response:
-                return response.read().decode("utf-8", errors="ignore")
+                return read_limited(response, MAX_PAGE_BYTES).decode("utf-8", errors="ignore")
         except urllib.error.HTTPError as exc:
             # Cloudflare challenges arrive as 403/503 with an HTML body.
-            body = exc.read().decode("utf-8", errors="ignore") if exc.fp else ""
+            body = exc.read(65536).decode("utf-8", errors="ignore") if exc.fp else ""
             if is_cloudflare_challenge(body):
                 return body
             raise RuntimeError(f"Miruro no respondió (HTTP {exc.code}).") from exc

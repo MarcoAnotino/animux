@@ -210,12 +210,13 @@ class AniDBExtractor(BaseAnimeExtractor):
                 command = [
                     curl_cffi,
                     "get",
-                    url,
                     "--body",
                     "--timeout",
                     str(int(self.request_timeout)),
                     "--impersonate",
                     profile,
+                    "--",
+                    url,
                 ]
                 command.extend(request_headers)
                 body = self._subprocess_text(command)

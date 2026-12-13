@@ -209,7 +209,7 @@ class HlsProxyCommandTests(HlsPrefetchProxyTests):
         self.upstream.server_close()
 
     def test_command_prints_a_local_url_that_serves_the_stream(self):
-        self.assertRegex(self.local_url, r"^http://127\.0\.0\.1:\d+/p/0\.m3u8$")
+        self.assertRegex(self.local_url, r"^http://127\.0\.0\.1:\d+/[A-Za-z0-9_-]{22,}/p/0\.m3u8$")
         master = self.get(self.local_url).decode()
         media_url = self.local_uris(master)[-1]
         media = self.get(media_url).decode()

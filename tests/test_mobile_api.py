@@ -42,7 +42,7 @@ class FakeExtractor:
     def get_episode(self, title_or_id, episode, dub=False, title=None, lang="es", **kwargs):
         self._maybe_fail()
         self.last_episode_call = (title_or_id, episode, title, kwargs)
-        return {"url": "u", "extractor": "miruro", **getattr(self, "extra_result", {})}
+        return {"url": "https://cdn.example/u.m3u8", "extractor": "miruro", **getattr(self, "extra_result", {})}
 
     def list_episode_sources(self, title_or_id, episode, lang="es", dub=False, title=None):
         return [
@@ -79,7 +79,7 @@ class MobileApiTests(unittest.TestCase):
 
     def test_episode_fills_missing_keys(self):
         result = json.loads(mobile_api.episode("miruro:a", "1", "en", False, "T"))["result"]
-        self.assertEqual(result["url"], "u")
+        self.assertEqual(result["url"], "https://cdn.example/u.m3u8")
         self.assertEqual(result["origin"], "")
         self.assertEqual(result["subtitle_url"], "")
         self.assertEqual(result["audio_lang"], "")
@@ -109,14 +109,14 @@ class MobileApiTests(unittest.TestCase):
                 events.append(("stop", self.url))
 
         with mock.patch.object(mobile_api, "HlsPrefetchProxy", FakeProxy):
-            first = json.loads(mobile_api.proxy_start("u1", "r", "https://o"))
-            mobile_api.proxy_start("u2", "", "")
+            first = json.loads(mobile_api.proxy_start("https://cdn.example/u1", "r", "https://o"))
+            mobile_api.proxy_start("https://cdn.example/u2", "", "")
             mobile_api.proxy_stop()
         self.assertEqual(first, {"ok": True, "url": "http://127.0.0.1:9/p/0.m3u8"})
         self.assertEqual(events, [
-            ("init", "u1", "r", "https://o"), ("start", "u1"),
-            ("stop", "u1"), ("init", "u2", "", ""), ("start", "u2"),
-            ("stop", "u2"),
+            ("init", "https://cdn.example/u1", "r", "https://o"), ("start", "https://cdn.example/u1"),
+            ("stop", "https://cdn.example/u1"), ("init", "https://cdn.example/u2", "", ""),
+            ("start", "https://cdn.example/u2"), ("stop", "https://cdn.example/u2"),
         ])
 
     def test_proxy_start_failure_is_reported(self):
@@ -125,7 +125,7 @@ class MobileApiTests(unittest.TestCase):
                 raise OSError("no port")
 
         with mock.patch.object(mobile_api, "HlsPrefetchProxy", Broken):
-            self.assertEqual(json.loads(mobile_api.proxy_start("u", "", "")),
+            self.assertEqual(json.loads(mobile_api.proxy_start("https://cdn.example/u.m3u8", "", "")),
                              {"ok": False, "error": "no port"})
 
     def test_proxy_stop_is_idempotent(self):

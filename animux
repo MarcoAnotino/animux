@@ -3285,6 +3285,14 @@ animux_should_use_web_player() {
 
 animux_create_web_player() {
     _animux_web_url="$1"
+    # The provider page is untrusted (SEC-08): https only, one token, sandboxed below.
+    case "$_animux_web_url" in
+        https://*) ;;
+        *) return 1 ;;
+    esac
+    case "$_animux_web_url" in
+        *[[:space:][:cntrl:]]*) return 1 ;;
+    esac
     _animux_web_dir="$(mktemp -d "${TMPDIR:-/tmp}/animux-web-player.XXXXXX")" || return 1
     _animux_web_file="$_animux_web_dir/animux-web-player.html"
     _animux_web_url_escaped="$(html_escape_attr "$_animux_web_url")"
@@ -3303,6 +3311,8 @@ animux_create_web_player() {
         printf '%s\n' '<head>'
         printf '%s\n' '<meta charset="UTF-8">'
         printf '%s\n' '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
+        printf '%s\n' "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; frame-src https:; style-src 'unsafe-inline'; img-src 'self'\">"
+        printf '%s\n' '<meta name="referrer" content="no-referrer">'
         printf '%s\n' '<title>Animux Web Player</title>'
         printf '\n'
 
@@ -3321,6 +3331,8 @@ animux_create_web_player() {
         printf '%s\n' '<div class="video-container">'
         printf '%s\n' '<iframe'
         printf 'src="%s"\n' "$_animux_web_url_escaped"
+        printf '%s\n' 'sandbox="allow-scripts allow-same-origin allow-presentation"'
+        printf '%s\n' 'referrerpolicy="no-referrer"'
         printf '%s\n' 'allow="autoplay; fullscreen; picture-in-picture"'
         printf '%s\n' 'allowfullscreen>'
         printf '%s\n' '</iframe>'
@@ -4426,31 +4438,31 @@ play_episode() {
             ;;
         mpv*)
             if [ "$no_detach" = 0 ]; then
-                nohup $player_function $skip_flag $stream_player_options $_animux_audio_flag $_animux_subtitle_flag ${provider_origin:+--http-header-fields=Origin:$provider_origin} --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$_animux_play_url" $refr_flag >/dev/null 2>&1 &
+                nohup $player_function $skip_flag $stream_player_options ${_animux_audio_flag:+"$_animux_audio_flag"} ${_animux_subtitle_flag:+"$_animux_subtitle_flag"} ${provider_origin:+"--http-header-fields=Origin:$provider_origin"} --tls-verify=yes --force-media-title="${allanime_title}Episode ${ep_no}" "$_animux_play_url" ${refr_flag:+"$refr_flag"} >/dev/null 2>&1 &
                 _animux_player_pid=$!
                 kill -0 "$_animux_player_pid" 2>/dev/null ||
                     playback_succeeded=0
             else
-                $player_function $skip_flag $stream_player_options $_animux_audio_flag $_animux_subtitle_flag ${provider_origin:+--http-header-fields=Origin:$provider_origin} $refr_flag --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" "$_animux_play_url"
+                $player_function $skip_flag $stream_player_options ${_animux_audio_flag:+"$_animux_audio_flag"} ${_animux_subtitle_flag:+"$_animux_subtitle_flag"} ${provider_origin:+"--http-header-fields=Origin:$provider_origin"} ${refr_flag:+"$refr_flag"} --tls-verify=yes --force-media-title="${allanime_title}Episode ${ep_no}" "$_animux_play_url"
                 mpv_exitcode=$?
                 [ "$mpv_exitcode" -eq 0 ] || playback_succeeded=0
                 [ "$exit_after_play" = 1 ] && [ -z "$range" ] && exit "$mpv_exitcode"
             fi
             ;;
-        android_mpv) "$player_function" "$episode" "${allanime_title}Episode ${ep_no}" "--tls-verify=no $refr_flag${provider_origin:+ --http-header-fields=Origin:$provider_origin}" 2>&1 & ;;
+        android_mpv) "$player_function" "$episode" "${allanime_title}Episode ${ep_no}" "--tls-verify=yes $refr_flag${provider_origin:+ --http-header-fields=Origin:$provider_origin}" 2>&1 & ;;
         android_vlc) nohup am start --user 0 -a android.intent.action.VIEW -d "$episode" -n org.videolan.vlc/org.videolan.vlc.gui.video.VideoPlayerActivity -e "title" "${allanime_title}Episode ${ep_no}" >/dev/null 2>&1 & ;;
         *iina*)
             [ -n "$refr_flag" ] && refr_flag="--mpv-${refr_flag#--}"
             if pgrep -f "IINA" >/dev/null 2>&1; then
                 # omit --keep-running when an IINA instance exists to prevent hanging
-                nohup $player_function --no-stdin $stream_player_options --mpv-tls-verify=no --mpv-force-media-title="${allanime_title}Episode ${ep_no}" $_animux_iina_audio_flag $_animux_iina_subtitle_flag ${provider_origin:+--mpv-http-header-fields=Origin:$provider_origin} $refr_flag "$_animux_play_url" >/dev/null 2>&1 &
+                nohup $player_function --no-stdin $stream_player_options --mpv-tls-verify=yes --mpv-force-media-title="${allanime_title}Episode ${ep_no}" ${_animux_iina_audio_flag:+"$_animux_iina_audio_flag"} ${_animux_iina_subtitle_flag:+"$_animux_iina_subtitle_flag"} ${provider_origin:+"--mpv-http-header-fields=Origin:$provider_origin"} ${refr_flag:+"$refr_flag"} "$_animux_play_url" >/dev/null 2>&1 &
             else
-                nohup $player_function --no-stdin $stream_player_options --mpv-tls-verify=no --keep-running --mpv-force-media-title="${allanime_title}Episode ${ep_no}" $_animux_iina_audio_flag $_animux_iina_subtitle_flag ${provider_origin:+--mpv-http-header-fields=Origin:$provider_origin} $refr_flag "$_animux_play_url" >/dev/null 2>&1 &
+                nohup $player_function --no-stdin $stream_player_options --mpv-tls-verify=yes --keep-running --mpv-force-media-title="${allanime_title}Episode ${ep_no}" ${_animux_iina_audio_flag:+"$_animux_iina_audio_flag"} ${_animux_iina_subtitle_flag:+"$_animux_iina_subtitle_flag"} ${provider_origin:+"--mpv-http-header-fields=Origin:$provider_origin"} ${refr_flag:+"$refr_flag"} "$_animux_play_url" >/dev/null 2>&1 &
             fi
             ;;
-        flatpak_mpv) flatpak run io.mpv.Mpv --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" ${provider_origin:+--http-header-fields=Origin:$provider_origin} "$_animux_play_url" $refr_flag >/dev/null 2>&1 & ;;
+        flatpak_mpv) flatpak run io.mpv.Mpv --tls-verify=yes --force-media-title="${allanime_title}Episode ${ep_no}" ${provider_origin:+"--http-header-fields=Origin:$provider_origin"} "$_animux_play_url" ${refr_flag:+"$refr_flag"} >/dev/null 2>&1 & ;;
         vlc*) nohup $player_function --http-referrer="${refr_flag#--referrer=}" --play-and-exit --meta-title="${allanime_title}Episode ${ep_no}" "$_animux_play_url" >/dev/null 2>&1 & ;;
-        *yncpla*) nohup $player_function "$_animux_play_url" -- --tls-verify=no --force-media-title="${allanime_title}Episode ${ep_no}" ${provider_origin:+--http-header-fields=Origin:$provider_origin} $refr_flag >/dev/null 2>&1 & ;;
+        *yncpla*) nohup $player_function "$_animux_play_url" -- --tls-verify=yes --force-media-title="${allanime_title}Episode ${ep_no}" ${provider_origin:+"--http-header-fields=Origin:$provider_origin"} ${refr_flag:+"$refr_flag"} >/dev/null 2>&1 & ;;
         download) "$player_function" "$episode" "${allanime_title}Episode ${ep_no}" || playback_succeeded=0 ;;
         catt) nohup catt cast "$episode" >/dev/null 2>&1 & ;;
         iSH)

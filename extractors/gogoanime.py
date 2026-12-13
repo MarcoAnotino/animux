@@ -8,7 +8,8 @@ import time
 from dataclasses import replace
 from urllib.parse import urljoin, urlparse
 
-from .base import BaseAnimeExtractor, _clean_text, _safe_url, _source_id, _split_source_id
+from .base import MAX_PAGE_BYTES, BaseAnimeExtractor, _clean_text, _safe_url, _source_id, _split_source_id
+from .safety import read_limited, urlopen as safe_urlopen
 
 
 class GogoanimeExtractor(BaseAnimeExtractor):
@@ -36,8 +37,8 @@ class GogoanimeExtractor(BaseAnimeExtractor):
             if headers:
                 for k, v in headers.items():
                     req.add_header(k, v)
-            with urllib.request.urlopen(req, timeout=12) as response:
-                return response.read().decode('utf-8', errors='ignore')
+            with safe_urlopen(req, timeout=12) as response:
+                return read_limited(response, MAX_PAGE_BYTES).decode('utf-8', errors='ignore')
         except Exception as e:
             if "control characters" not in str(e):
                 self._log(f"[gogoanime] Info: Descarga alternativa para endpoint.")

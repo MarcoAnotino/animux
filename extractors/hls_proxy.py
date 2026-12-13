@@ -14,12 +14,22 @@ window around the playback position.
 from __future__ import annotations
 
 import concurrent.futures
+import hmac
 import http.server
 import os
+import secrets
 import threading
 import time
 import urllib.parse
 import urllib.request
+
+from .safety import (
+    HttpOnlyRedirectHandler,
+    http_only_opener,
+    is_private_host,
+    is_safe_http_url,
+    read_limited,
+)
 
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -59,6 +69,8 @@ class HlsPrefetchProxy:
         idle_timeout=900.0,
         timeout=30.0,
         retries=3,
+        max_playlist_bytes=8 * 1024 * 1024,
+        max_segment_bytes=64 * 1024 * 1024,
     ):
         self.upstream_url = url
         self.referer = referer or ""
@@ -68,6 +80,15 @@ class HlsPrefetchProxy:
         self.idle_timeout = float(idle_timeout)
         self.timeout = float(timeout)
         self.retries = max(1, int(retries))
+        self.max_playlist_bytes = int(max_playlist_bytes)
+        self.max_segment_bytes = int(max_segment_bytes)
+        # Playlist URIs come from the provider (untrusted, SEC-05). They may
+        # point at internal hosts only if the stream itself is on one.
+        self._anchor_private = is_private_host(urllib.parse.urlsplit(str(url)).hostname)
+        self._redirect_handler = HttpOnlyRedirectHandler(self._upstream_allowed)
+        self._opener = http_only_opener(redirect_handler=self._redirect_handler)
+        # Other local processes can reach 127.0.0.1: paths carry a secret.
+        self._secret = secrets.token_urlsafe(18)
 
         self._lock = threading.Lock()
         self._entries = []
@@ -95,7 +116,7 @@ class HlsPrefetchProxy:
         self._server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self._server.daemon_threads = True
         port = self._server.server_address[1]
-        self.url = f"http://127.0.0.1:{port}/p/0.m3u8"
+        self.url = f"http://127.0.0.1:{port}/{self._secret}/p/0.m3u8"
         threading.Thread(
             target=self._server.serve_forever, daemon=True,
             name="animux-hls-server",
@@ -157,7 +178,10 @@ class HlsPrefetchProxy:
 
     def _entry_for_path(self, path):
         parts = path.split("?", 1)[0].strip("/").split("/")
-        if len(parts) != 2 or parts[0] not in {"p", "s", "r"}:
+        if len(parts) != 3 or not hmac.compare_digest(parts[0], self._secret):
+            return None, None
+        parts = parts[1:]
+        if parts[0] not in {"p", "s", "r"}:
             return None, None
         token_text = parts[1].split(".", 1)[0]
         if not token_text.isdigit():
@@ -174,7 +198,15 @@ class HlsPrefetchProxy:
 
     # -- upstream ------------------------------------------------------
 
-    def _fetch(self, url):
+    def _upstream_allowed(self, url):
+        if not is_safe_http_url(url):
+            return False
+        return self._anchor_private or not is_private_host(urllib.parse.urlsplit(url).hostname)
+
+    def _fetch(self, url, limit=None):
+        if not self._upstream_allowed(url):
+            raise ValueError("upstream blocked: only public http(s) URLs")
+        limit = self.max_segment_bytes if limit is None else limit
         headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
         if self.referer:
             headers["Referer"] = self.referer
@@ -187,8 +219,8 @@ class HlsPrefetchProxy:
                 raise RuntimeError("proxy stopped")
             try:
                 request = urllib.request.Request(url, headers=headers)
-                with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                    return response.read(), response.geturl()
+                with self._opener.open(request, timeout=self.timeout) as response:
+                    return read_limited(response, limit), response.geturl()
             except Exception as exc:  # network errors are retried
                 last_error = exc
                 time.sleep(min(2.0, 0.4 * (attempt + 1)))
@@ -234,7 +266,7 @@ class HlsPrefetchProxy:
         return "\n".join(output) + "\n"
 
     def playlist(self, token, entry):
-        body, final_url = self._fetch(entry.url)
+        body, final_url = self._fetch(entry.url, self.max_playlist_bytes)
         text = body.decode("utf-8", errors="replace")
         return self._rewrite_playlist(text, final_url, token).encode("utf-8")
 

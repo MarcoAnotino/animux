@@ -8,7 +8,8 @@ import subprocess
 import urllib.parse
 import urllib.request
 
-from .base import BaseAnimeExtractor, _safe_url, _source_id, _split_source_id
+from .base import MAX_PAGE_BYTES, BaseAnimeExtractor, _safe_url, _source_id, _split_source_id
+from .safety import read_limited
 
 class AnimeFLVExtractor(BaseAnimeExtractor):
     site_name = "animeflv"
@@ -256,7 +257,7 @@ class AnimeFLVExtractor(BaseAnimeExtractor):
         try:
             req = urllib.request.Request(api_url, headers=headers)
             with self.opener.open(req, timeout=self.request_timeout) as resp:
-                data = resp.read().decode('utf-8')
+                data = read_limited(resp, MAX_PAGE_BYTES).decode('utf-8')
                 # a veces la respuesta es JSON, a veces es la URL directamente
                 if data.startswith('https://') and '.m3u8' in data:
                     return data.strip()
@@ -306,7 +307,7 @@ class AnimeFLVExtractor(BaseAnimeExtractor):
         req.add_header('Content-Type', 'application/x-www-form-urlencoded; charset=UTF-8')
         try:
             with self.opener.open(req, timeout=self.request_timeout) as resp:
-                ajax_html = resp.read().decode('utf-8', errors='ignore')
+                ajax_html = read_limited(resp, MAX_PAGE_BYTES).decode('utf-8', errors='ignore')
         except Exception as e:
             self._log(
                 f"[animeflv] Error en petición AJAX a {_safe_url(flv_url)}: {e}"
@@ -346,30 +347,6 @@ class AnimeFLVExtractor(BaseAnimeExtractor):
             }],
         }
 
-    def _download_webpage_premium(self, url):
-        """Descarga imitando exactamente un navegador Safari real."""
-        if shutil.which("curl"):
-            # Replicar todos los encabezados que Safari envía
-            cmd = [
-                "curl", "-s", "-L", "--max-time", "12",
-                "-H", "User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.3.1 Safari/605.1.15",
-                "-H", "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                "-H", "Accept-Language: es-ES,es;q=0.9",
-                "-H", "Sec-Fetch-Dest: document",
-                "-H", "Sec-Fetch-Mode: navigate",
-                "-H", "Sec-Fetch-Site: none",
-                "-H", "Upgrade-Insecure-Requests: 1",
-                url
-            ]
-            try:
-                result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
-                if result.returncode == 0:
-                    return result.stdout
-            except Exception:
-                pass
-        # Fallback con urllib
-        return self._download_webpage(url)
-
     def _get_url_via_ytdlp_impersonate(self, url):
         """Usa yt-dlp con la opción --impersonate para emular Chrome sin cookies."""
         if not shutil.which("yt-dlp"):
@@ -380,6 +357,7 @@ class AnimeFLVExtractor(BaseAnimeExtractor):
             "--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
             "--referer", url,
             "--no-warnings",
+            "--",
             url
         ]
         try:
@@ -393,26 +371,3 @@ class AnimeFLVExtractor(BaseAnimeExtractor):
             pass
         return None
 
-    def _get_url_via_ytdlp_advanced(self, url, referer):
-        """Usa las cookies reales de Safari/Chrome del usuario sin preguntar."""
-        if not shutil.which("yt-dlp"):
-            return None
-        # Intenta con Safari (macOS) y Chrome (Windows/macOS)
-        for browser in ["safari", "chrome"]:
-            cmd = [
-                "yt-dlp", "-g",
-                "--cookies-from-browser", browser,
-                "--user-agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-                "--referer", referer,
-                "--no-warnings",
-                url
-            ]
-            try:
-                res = subprocess.run(cmd, capture_output=True, text=True, timeout=self.ytdlp_timeout)
-                if res.returncode == 0 and res.stdout.strip():
-                    lines = [l for l in res.stdout.strip().split('\n') if l.startswith('http')]
-                    if lines:
-                        return lines[0]
-            except Exception:
-                continue
-        return None

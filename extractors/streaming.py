@@ -12,6 +12,8 @@ import time
 import urllib.parse
 import urllib.request
 
+from .safety import urlopen as safe_urlopen
+
 
 @dataclasses.dataclass(frozen=True)
 class ProbeResult:
@@ -81,7 +83,7 @@ def probe_stream(
             **({"Referer": referer} if referer else {}),
         },
     )
-    open_request = opener or urllib.request.urlopen
+    open_request = opener or safe_urlopen
     started = clock()
     first_byte_at = None
     total = 0
@@ -257,7 +259,7 @@ def _probe_headers(referer, origin=""):
 
 def _read_playlist(url, referer, timeout, origin=""):
     request = urllib.request.Request(url, headers=_probe_headers(referer, origin))
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with safe_urlopen(request, timeout=timeout) as response:
         body = response.read(2_097_152)
         return body.decode("utf-8", errors="replace"), response.geturl()
 
@@ -306,7 +308,7 @@ def _download_segment(url, referer, max_bytes, deadline, clock, origin=""):
     read = 0
     total = 0
     remaining = max(0.1, deadline - clock())
-    with urllib.request.urlopen(request, timeout=remaining) as response:
+    with safe_urlopen(request, timeout=remaining) as response:
         content_range = response.headers.get("Content-Range", "")
         if "/" in content_range and content_range.rsplit("/", 1)[1].isdigit():
             total = int(content_range.rsplit("/", 1)[1])

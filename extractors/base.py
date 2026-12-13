@@ -16,6 +16,11 @@ import threading
 from html.parser import HTMLParser
 from dataclasses import dataclass, replace
 
+from .safety import http_only_opener, read_limited
+
+# Largest provider page or API response we keep in memory (SEC-06).
+MAX_PAGE_BYTES = 16 * 1024 * 1024
+
 
 def _clean_text(value):
     """Return readable text from a small HTML fragment."""
@@ -241,7 +246,8 @@ class BaseAnimeExtractor:
 
     def __init__(self):
         self.cookie_jar = CookieJar()
-        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.cookie_jar))
+        # HTTP(S) only: a URL scraped from a provider must never open file:, ftp: or data: (SEC-04).
+        self.opener = http_only_opener(urllib.request.HTTPCookieProcessor(self.cookie_jar))
         self.user_agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
         self.opener.addheaders = [('User-Agent', self.user_agent)]
 
@@ -258,7 +264,7 @@ class BaseAnimeExtractor:
             req.add_header('Referer', referer)
         try:
             with self.opener.open(req, timeout=self.request_timeout) as response:
-                return response.read().decode('utf-8', errors='ignore')
+                return read_limited(response, MAX_PAGE_BYTES).decode('utf-8', errors='ignore')
         except Exception as e:
             self._log(
                 f"[{self.site_name}][Aviso] No se pudo descargar "
@@ -274,7 +280,7 @@ class BaseAnimeExtractor:
         request = urllib.request.Request(url, data=data, headers=request_headers)
         try:
             with self.opener.open(request, timeout=self.request_timeout) as response:
-                return response.read().decode("utf-8", errors="ignore")
+                return read_limited(response, MAX_PAGE_BYTES).decode("utf-8", errors="ignore")
         except Exception as exc:
             self._log(
                 f"[{self.site_name}][Aviso] Falló la petición a "
@@ -498,7 +504,7 @@ class BaseAnimeExtractor:
             return self._ytdlp_media_url(info, url) if info else None
 
         # Cambiamos -g por -J para extraer el diccionario JSON completo
-        cmd = ["yt-dlp", "-J", "--referer", referer or url, url]
+        cmd = ["yt-dlp", "-J", "--referer", referer or url, "--", url]
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=self.ytdlp_timeout)
             if result.returncode == 0 and result.stdout.strip():

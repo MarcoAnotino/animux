@@ -16,6 +16,12 @@ from extractors import (
     TioAnimeExtractor,
 )
 from extractors.base import SUPPORTED_SOURCES
+from extractors.safety import (
+    is_safe_http_url,
+    is_safe_language,
+    is_safe_origin,
+    is_single_line,
+)
 
 
 def parse_command_options(args):
@@ -142,30 +148,44 @@ def parse_playback_command_options(args):
     )
 
 
+# Provider values reach the shell as "key >value" lines and from there the
+# player's command line: each field must be one line, URLs must be http(s)
+# without whitespace (SEC-02 in docs/security/SECURITY_AUDIT.md).
+_URL_FIELDS = ("referer", "subtitle_url", "episode_url", "series_url")
+_LANGUAGE_FIELDS = ("audio_lang", "subtitle_lang")
+
+
+def require_stream_url(url):
+    if not is_safe_http_url(url):
+        raise ValueError("el proveedor devolvió una URL de stream inválida")
+    return url
+
+
+def _safe_field(key, value):
+    if not value or not isinstance(value, str):
+        return None
+    if key in _URL_FIELDS:
+        return value if is_safe_http_url(value) else None
+    if key == "origin":
+        return value if is_safe_origin(value) else None
+    if key in _LANGUAGE_FIELDS:
+        return value if is_safe_language(value) else None
+    return value if is_single_line(value) else None
+
+
 def print_episode_result(result, include_server=False):
     """Keep the legacy stream line stable; append metadata only when opted in."""
+    url = require_stream_url(result.get("url"))
     format_label = "best"
-    if result.get("extractor") == "gogoanime" and result.get("format_id"):
+    if result.get("extractor") == "gogoanime" and _safe_field("format_id", result.get("format_id")):
         format_label = result["format_id"]
-    print(format_label + " >" + result["url"])
+    lines = [format_label + " >" + url]
+    keys = []
     if result.get("extractor") == "gogoanime":
-        if result.get("format_id"):
-            print("format_id >" + result["format_id"])
-        if result.get("ext"):
-            print("ext >" + result["ext"])
-        if result.get("episode_url"):
-            print("episode_url >" + result["episode_url"])
-        if result.get("series_url"):
-            print("series_url >" + result["series_url"])
-    if result.get("referer"):
-        print("referer >" + result["referer"])
-    if result.get("origin"):
-        print("origin >" + result["origin"])
-    for key in ("audio_lang", "subtitle_url", "subtitle_lang"):
-        if result.get(key):
-            print(f"{key} >{result[key]}")
+        keys += ["format_id", "ext", "episode_url", "series_url"]
+    keys += ["referer", "origin", "audio_lang", "subtitle_url", "subtitle_lang"]
     if include_server:
-        for key in (
+        keys += [
             "candidate_id",
             "server_id",
             "server_label",
@@ -174,10 +194,15 @@ def print_episode_result(result, include_server=False):
             "matched_title",
             "stable_quality",
             "quality_reason",
-        ):
-            if result.get(key):
-                print(f"{key} >{result[key]}")
-    print("extractor >" + result["extractor"], file=sys.stderr)
+        ]
+    for key in keys:
+        value = _safe_field(key, result.get(key))
+        if value is not None:
+            lines.append(f"{key} >{value}")
+    print("\n".join(lines))
+    extractor_name = result.get("extractor")
+    if _safe_field("extractor", extractor_name):
+        print("extractor >" + extractor_name, file=sys.stderr)
 
 
 def hls_proxy_command(args):
@@ -379,9 +404,9 @@ def main():
                 raise RuntimeError("No se encontraron formatos de video válidos.")
             selected = formats[0]
             format_label = "best"
-            if data.get("extractor") == "gogoanime" and selected.get("format_id"):
+            if data.get("extractor") == "gogoanime" and _safe_field("format_id", selected.get("format_id")):
                 format_label = selected["format_id"]
-            print(format_label + " >" + selected["url"])
+            print(format_label + " >" + require_stream_url(selected.get("url")))
             return 0
         except Exception as exc:
             print(f"[animux] Fallo en {url}: {exc}", file=sys.stderr)

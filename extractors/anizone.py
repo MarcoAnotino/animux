@@ -224,6 +224,7 @@ class AniZoneExtractor(BaseAnimeExtractor):
                     str(int(self.request_timeout)),
                     "--impersonate",
                     profile,
+                    "--",
                     url,
                 ]
                 if referer:

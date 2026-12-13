@@ -18,6 +18,12 @@ from pathlib import Path
 
 from extractors import AnimeExtractor
 from extractors.hls_proxy import HlsPrefetchProxy
+from extractors.safety import (
+    is_safe_http_url,
+    is_safe_origin,
+    read_limited,
+    urlopen as safe_urlopen,
+)
 
 try:
     import animux_library
@@ -134,6 +140,15 @@ def episode(item_id, number, lang, dub, title, source="auto", server="auto"):
             title=_text(title) or None, lang=_text(lang), **options,
         )
         reply = {key: _text(result.get(key)) for key in _RESULT_KEYS}
+        # Provider data is untrusted (SEC-07): the player only gets http(s).
+        # Android's network security config does not cover Python sockets.
+        if not is_safe_http_url(reply["url"]):
+            raise ValueError("el proveedor devolvió una URL de stream inválida")
+        for key in ("referer", "subtitle_url"):
+            if not is_safe_http_url(reply[key]):
+                reply[key] = ""
+        if not is_safe_origin(reply["origin"]):
+            reply["origin"] = ""
         reply["source"] = _text(result.get("source") or result.get("extractor"))
         reply["server_label"] = _text(result.get("server_label"))
         reply["cdn_bytes_per_second"] = _float(result.get("cdn_bytes_per_second"))
@@ -194,8 +209,8 @@ def _post_json(url, payload):
         headers={"Content-Type": "application/json", "Accept": "application/json",
                  "User-Agent": _USER_AGENT},
     )
-    with urllib.request.urlopen(request, timeout=15) as response:
-        return json.loads(response.read().decode("utf-8"))
+    with safe_urlopen(request, timeout=15) as response:
+        return json.loads(read_limited(response, 2 * 1024 * 1024).decode("utf-8"))
 
 
 def details(title):
@@ -372,6 +387,8 @@ def proxy_start(url, referer, origin):
     global _proxy
     with _proxy_lock:
         try:
+            if not is_safe_http_url(_text(url)):
+                raise ValueError("URL de stream inválida")
             _stop_locked()
             proxy = HlsPrefetchProxy(
                 str(url), str(referer or ""), origin=str(origin or ""),
@@ -394,8 +411,10 @@ def proxy_stop():
 
 
 def _fetch_bytes(url, headers):
+    if not is_safe_http_url(url, https_only=True):
+        raise ValueError("URL de subtítulo inválida: solo https")
     request = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(request, timeout=15) as response:
+    with safe_urlopen(request, timeout=15) as response:
         body = response.read(_SUBTITLE_MAX_BYTES + 1)
     if len(body) > _SUBTITLE_MAX_BYTES:
         raise ValueError("subtítulo demasiado grande")

@@ -210,10 +210,12 @@ class TestAniDBExtractor(unittest.TestCase):
             )
         self.assertEqual(body, '{"episodes":[]}')
         command = calls[0]
-        self.assertEqual(command[:3], [
-            '/opt/homebrew/bin/curl-cffi', 'get',
-            'https://anidb.app/api/frontend/anime/4883/episodes'
-        ])
+        self.assertEqual(command[:2], ['/opt/homebrew/bin/curl-cffi', 'get'])
+        # The URL follows "--" so it can never be read as an option (SEC-03).
+        self.assertEqual(
+            command[command.index('--') + 1],
+            'https://anidb.app/api/frontend/anime/4883/episodes',
+        )
         self.assertIn('--body', command)
         self.assertIn('--impersonate', command)
         self.assertIn('Referer:https://anidb.app/anime/solo-leveling-4883', command)

@@ -345,8 +345,9 @@ printf '%s|%s' "$_animux_play_url" "$(cat '{tmp}/args' 2>/dev/null)"
         )
 
     def test_direct_mpv_and_iina_receive_origin_header(self):
-        self.assertIn("${provider_origin:+--http-header-fields=Origin:$provider_origin}", self.source)
-        self.assertIn("${provider_origin:+--mpv-http-header-fields=Origin:$provider_origin}", self.source)
+        # Quoted: a provider value stays one argument (SEC-02).
+        self.assertIn('${provider_origin:+"--http-header-fields=Origin:$provider_origin"}', self.source)
+        self.assertIn('${provider_origin:+"--mpv-http-header-fields=Origin:$provider_origin"}', self.source)
 
     def test_protocol_metadata_marks_extensionless_hls(self):
         output = self.run_prepare(
