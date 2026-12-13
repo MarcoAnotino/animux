@@ -194,13 +194,9 @@ private fun DrawScope.tri(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float,
 @Composable
 fun MenusRow(s: PlayerState, vm: PlayerViewModel, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val subsLabel = when {
-            !s.hasSubtitles -> "subs —"
-            s.subtitlesOn -> "subs ${s.subtitleLang}"
-            else -> "subs off"
-        }
-        MenuButton(subsLabel, enabled = s.hasSubtitles, modifier = Modifier.weight(1f)) { close ->
-            Item(if (s.subtitlesOn) "✓ subs ${s.subtitleLang}" else "subs ${s.subtitleLang}") {
+        val lang = s.subtitleLang.ifEmpty { "on" }
+        MenuButton(subsLabel(s), enabled = s.hasSubtitles, modifier = Modifier.weight(1f)) { close ->
+            Item(if (s.subtitlesOn) "✓ subs $lang" else "subs $lang") {
                 if (!s.subtitlesOn) vm.toggleSubtitles(); close()
             }
             Item(if (s.subtitlesOn) "sin subtítulos" else "✓ sin subtítulos") {

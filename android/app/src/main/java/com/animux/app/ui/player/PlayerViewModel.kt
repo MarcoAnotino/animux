@@ -26,6 +26,8 @@ import kotlinx.coroutines.withContext
 
 const val AUTO = "auto"
 private const val TICK_MS = 10_000L
+/** Same threshold as `mobile_api._WATCHED_FRACTION`. */
+private const val WATCHED_FRACTION = 0.9
 
 /** Episode numbers in numeric order ("12" < "12.5" < "13"); non-numeric ones go last. */
 private fun ordered(numbers: List<String>): List<String> =
@@ -127,6 +129,8 @@ class PlayerViewModel(
     /** Where to reopen after onStop, retry or a server change. */
     private var resumeAtS: Double? = null
     private var openedAt = 0L
+    /** The stream now loading came from the preload: an expired URL gets one fresh resolve before an error. */
+    private var playingPreloaded = false
     // One proxy at a time: a start and its stale-check stop are atomic against other proxy calls.
     private val proxyLock = Mutex()
     private val writes = Mutex()
@@ -190,14 +194,15 @@ class PlayerViewModel(
 
     private fun stale(gen: Int) = gen != generation
 
-    private suspend fun resolve(gen: Int, t: Target, startOverride: Double?, label: String) {
+    private suspend fun resolve(gen: Int, t: Target, startOverride: Double?, label: String, fresh: Boolean = false) {
         proxyLock.withLock { backend.proxyStop() }
         if (stale(gen)) return
         val startS = startOverride ?: savedStart(t)
         if (stale(gen)) return
-        val stream = when (val r = streamFor(t)) {
-            is Reply.Ok -> r.value
-            is Reply.Err -> return fail(gen, "$label: ${r.message}")
+        val (reply, preloaded) = if (fresh) resolveFresh(t) to false else streamFor(t)
+        val stream = when (reply) {
+            is Reply.Ok -> reply.value
+            is Reply.Err -> return fail(gen, "$label: ${reply.message}")
         }
         if (stale(gen)) return
         val name = stream.source.ifEmpty { label }
@@ -218,21 +223,27 @@ class PlayerViewModel(
             if (stale(gen)) return
             when (r) {
                 is Reply.Ok -> r.value
-                is Reply.Err -> return fail(gen, "proxy: ${r.message}")
+                is Reply.Err -> {
+                    if (preloaded) {
+                        log("PRELOAD stale ep=${t.episode} proxy=${r.message}: resolving again")
+                        return resolve(gen, t, startS, label, fresh = true)
+                    }
+                    return fail(gen, "proxy: ${r.message}")
+                }
             }
         }
         log(
             "RESOLVE ok ms=${clock() - openedAt} ep=${t.episode} source=${stream.source} server=${stream.serverLabel} " +
                 "ext=${stream.ext} hls=$hls audio=${stream.audioLang} sub=${sub?.mime.orEmpty()} start=$startS",
         )
-        _state.update {
-            it.copy(resolving = false, status = "cargando video…", stream = stream, hls = hls, subtitleLang = t.mode.lang)
-        }
+        playingPreloaded = preloaded
+        _state.update { it.copy(resolving = false, status = "cargando video…", stream = stream, hls = hls) }
         engine.prepare(
             PlaybackRequest(
                 url = url, hls = hls, subtitlePath = sub?.path.orEmpty(), subtitleMime = sub?.mime.orEmpty(),
                 audioLang = stream.audioLang, startS = startS,
                 referer = stream.referer, origin = stream.origin, subtitleLang = t.mode.lang,
+                subtitlesByDefault = !t.mode.dub,
             ),
         )
     }
@@ -249,26 +260,39 @@ class PlayerViewModel(
         }
     }
 
-    /** `progress[episode]`, else `resume` when it is this episode, else 0. */
+    /**
+     * `progress[episode]`, else `resume` when it is this episode and not finished, else 0. Python drops
+     * `progress[ep]` at 90 % but keeps `resume` there, so a watched episode must not reopen in its credits.
+     */
     private suspend fun savedStart(t: Target): Double = when (val r = backend.library("all")) {
         is Reply.Ok -> {
             val entry = r.value.firstOrNull { it.id == t.id }
-            if (entry?.totalEpisodes != null) total = entry.totalEpisodes
-            entry?.progress?.get(t.episode) ?: entry?.resume?.takeIf { it.episode == t.episode }?.positionS ?: 0.0
+            entry?.totalEpisodes?.takeIf { it > 0 }?.let { total = it }
+            val resume = entry?.resume?.takeIf {
+                it.episode == t.episode && t.episode !in entry.watchedEpisodes &&
+                    !(it.durationS > 0 && it.positionS >= WATCHED_FRACTION * it.durationS)
+            }
+            entry?.progress?.get(t.episode) ?: resume?.positionS ?: 0.0
         }
         is Reply.Err -> { log("LIBRARY error=${r.message}"); 0.0 }
     }
 
-    /** The preloaded next episode when its key matches; otherwise (or if it failed) a fresh resolve. */
-    private suspend fun streamFor(t: Target): Reply<Stream> {
+    /**
+     * The preloaded next episode when its key matches (second = true); otherwise, or if the preload
+     * failed, a fresh resolve.
+     */
+    private suspend fun streamFor(t: Target): Pair<Reply<Stream>, Boolean> {
         val p = preload
         if (p != null && p.key == t.key) {
             preload = null
             val r = p.reply.await()
-            if (r is Reply.Ok) { log("PRELOAD used ep=${t.episode}"); return r }
+            if (r is Reply.Ok) { log("PRELOAD used ep=${t.episode}"); return r to true }
         }
-        return backend.episode(t.id, t.episode, t.mode, t.title, t.source, t.server)
+        return resolveFresh(t) to false
     }
+
+    private suspend fun resolveFresh(t: Target): Reply<Stream> =
+        backend.episode(t.id, t.episode, t.mode, t.title, t.source, t.server)
 
     private fun fail(gen: Int, message: String) {
         if (stale(gen)) return
@@ -305,12 +329,22 @@ class PlayerViewModel(
             }
             is EngineEvent.Failed -> {
                 tickJob?.cancel()
+                if (!_state.value.ready && playingPreloaded) {
+                    // A preloaded URL can expire while the previous episode plays: resolve it once more.
+                    playingPreloaded = false
+                    log("PRELOAD stale ep=${t.episode} player=${e.message}: resolving again")
+                    openAt(t, resumeAtS)
+                    return
+                }
                 if (_state.value.ready) report(t)
                 log("PLAYER failed ${e.message}")
                 _state.update { it.copy(error = "reproductor: ${e.message}", playing = false, ready = false) }
             }
             is EngineEvent.Tracks -> _state.update {
-                it.copy(audio = e.audio, hasSubtitles = e.hasSubtitles, subtitlesOn = e.subtitlesOn, videoHeight = e.videoHeight)
+                it.copy(
+                    audio = e.audio, hasSubtitles = e.hasSubtitles, subtitlesOn = e.subtitlesOn,
+                    subtitleLang = e.subtitleLang, videoHeight = e.videoHeight,
+                )
             }
         }
     }
@@ -334,7 +368,8 @@ class PlayerViewModel(
         if (t == target) resumeAtS = positionS
         // Unknown duration: send 0 so Python never takes a 90 % decision on it.
         val duration = if (durationS.isFinite() && durationS > 0) durationS else 0.0
-        val count = total ?: numbers?.takeIf { numbersFor == t.id to t.mode }?.size
+        // null = unknown: Python then keeps whatever total the entry has instead of writing 0.
+        val count = total ?: numbers?.takeIf { numbersFor == t.id to t.mode }?.size?.takeIf { it > 0 }
         cleanup.launch {
             writes.withLock {
                 when (val r = backend.progress(t.id, t.title, t.mode, t.episode, positionS, duration, count)) {
@@ -402,7 +437,9 @@ class PlayerViewModel(
     fun seekTo(positionS: Double) {
         if (!_state.value.ready) return
         val d = engine.durationS
-        engine.seekTo(if (d > 0) positionS.coerceIn(0.0, d) else positionS.coerceAtLeast(0.0))
+        val to = if (d > 0) positionS.coerceIn(0.0, d) else positionS.coerceAtLeast(0.0)
+        log("SEEK from=${engine.positionS} to=$to")
+        engine.seekTo(to)
         sample()
     }
 

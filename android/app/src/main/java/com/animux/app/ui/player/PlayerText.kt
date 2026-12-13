@@ -34,3 +34,10 @@ fun cdnRow(bytesPerSecond: Double, ratio: Double): StatusRow {
     val times = String.format(Locale.US, "%.1f", ratio).removeSuffix(".0")
     return StatusRow("cdn", "$speed MB/s", " · $times× el video")
 }
+
+/** The subs button: the selected track's language, `subs off`, or `subs —` when there is no subtitle track. */
+fun subsLabel(s: PlayerState): String = when {
+    !s.hasSubtitles -> "subs —"
+    !s.subtitlesOn -> "subs off"
+    else -> "subs ${s.subtitleLang.ifEmpty { "on" }}"
+}

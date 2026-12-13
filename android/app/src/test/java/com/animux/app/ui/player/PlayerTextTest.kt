@@ -33,4 +33,11 @@ class PlayerTextTest {
         assertEquals("0:00 por delante", rows["buffer"])
         assertEquals("1:02:03", shortClock(3723.0))
     }
+
+    @Test fun subsLabelShowsSelectedTrackLanguageOrOff() {
+        assertEquals("subs —", subsLabel(PlayerState(hasSubtitles = false)))
+        assertEquals("subs en", subsLabel(PlayerState(hasSubtitles = true, subtitlesOn = true, subtitleLang = "en")))
+        assertEquals("subs off", subsLabel(PlayerState(hasSubtitles = true, subtitlesOn = false, subtitleLang = "en")))
+        assertEquals("subs on", subsLabel(PlayerState(hasSubtitles = true, subtitlesOn = true, subtitleLang = "")))
+    }
 }

@@ -12,6 +12,8 @@ data class PlaybackRequest(
     val referer: String = "",
     val origin: String = "",
     val subtitleLang: String = "",
+    /** Sub modes show the subtitle track at once; dub modes start with text off (the menu turns it on). */
+    val subtitlesByDefault: Boolean = true,
 )
 
 data class AudioTrack(val id: String, val label: String, val selected: Boolean)
@@ -26,6 +28,8 @@ sealed interface EngineEvent {
         val audio: List<AudioTrack>,
         val hasSubtitles: Boolean,
         val subtitlesOn: Boolean,
+        /** Language of the selected text track, else of the first available one. */
+        val subtitleLang: String,
         val videoHeight: Int,
     ) : EngineEvent
 }

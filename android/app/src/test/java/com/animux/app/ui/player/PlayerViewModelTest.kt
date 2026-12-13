@@ -49,6 +49,8 @@ private class PlayerBackend : FakeBackend() {
     var proxyDelayMs = 0L
     var subtitleReply: Reply<SubtitleFile> = Reply.Ok(SubtitleFile("/cache/sub-1.ass", "text/x-ssa"))
     val progressCalls = mutableListOf<Triple<String, Double, Double>>()
+    val progressTotals = mutableListOf<Int?>()
+    var proxyFails: (url: String) -> Boolean = { false }
 
     override suspend fun episode(id: String, number: String, mode: Mode, title: String, source: String, server: String): Reply<Stream> {
         log += "episode:$number:$source:$server"
@@ -66,6 +68,7 @@ private class PlayerBackend : FakeBackend() {
         val ep = url.substringAfterLast("/ep").substringBefore(".m3u8")
         log += "proxyStart:$ep"
         if (proxyDelayMs > 0) withContext(NonCancellable) { delay(proxyDelayMs) }
+        if (proxyFails(url)) return Reply.Err("403 expired")
         return Reply.Ok(local(ep))
     }
 
@@ -75,6 +78,7 @@ private class PlayerBackend : FakeBackend() {
         id: String, title: String, mode: Mode, episode: String, positionS: Double, durationS: Double, total: Int?,
     ): Reply<ProgressResult> {
         progressCalls += Triple(episode, positionS, durationS)
+        progressTotals += total
         return Reply.Ok(ProgressResult(entry(id), durationS > 0 && positionS >= 0.9 * durationS))
     }
 }
@@ -274,5 +278,82 @@ class PlayerViewModelTest {
         assertNull(vm.state.value.error)
         assertEquals(local("1"), engine.prepared.single().url)
         assertEquals(2, backend.log.count { it == "episode:1:jkanime:auto" })
+    }
+
+    @Test fun watchedEpisodeReopensFromStart() = runTest {
+        // Left in the credits: Python dropped progress[3] but resume still points at 1300 of 1400.
+        backend.libraryReply = { Reply.Ok(listOf(entry("a1", resume = Resume("3", 1300.0, 1400.0)))) }
+        val vm = vm()
+        vm.openEp("3"); advanceUntilIdle()
+        assertEquals(0.0, engine.prepared.last().startS, 0.0)
+
+        // Last episode ended (resume at full duration) or marked watched: start over too.
+        backend.libraryReply = {
+            Reply.Ok(listOf(entry("a1", resume = Resume("4", 500.0, 1400.0), watched = listOf("4"))))
+        }
+        vm.openEp("4"); advanceUntilIdle()
+        assertEquals(0.0, engine.prepared.last().startS, 0.0)
+
+        // A real half-way resume still works.
+        backend.libraryReply = { Reply.Ok(listOf(entry("a1", resume = Resume("5", 600.0, 1400.0)))) }
+        vm.openEp("5"); advanceUntilIdle()
+        assertEquals(600.0, engine.prepared.last().startS, 0.0)
+    }
+
+    @Test fun preloadedStreamRejectedByProxyIsResolvedAgain() = runTest {
+        var resolves = 0
+        backend.episodesReply = { _, _, _ -> Reply.Ok(listOf("1", "2")) }
+        backend.stream = { ep -> if (ep == "2") resolves++; Reply.Ok(hls(ep).copy(url = "https://cdn.example/ep$ep.m3u8?sig=${if (ep == "2") resolves else 0}")) }
+        val vm = vm()
+        vm.openEp("1"); advanceUntilIdle()
+        engine.emit(EngineEvent.Ready); advanceUntilIdle()
+        assertTrue(vm.state.value.nextReady)
+        // The preloaded URL (sig=1) has expired by the time ep 2 plays.
+        backend.proxyFails = { it.endsWith("sig=1") }
+        vm.next(); advanceUntilIdle()
+        assertEquals(2, backend.log.count { it.startsWith("episode:2") })
+        assertNull(vm.state.value.error)
+        assertEquals(local("2"), engine.prepared.last().url)
+    }
+
+    @Test fun preloadedStreamFailingInPlayerIsResolvedAgainOnce() = runTest {
+        backend.episodesReply = { _, _, _ -> Reply.Ok(listOf("1", "2")) }
+        val vm = vm()
+        vm.openEp("1"); advanceUntilIdle()
+        engine.emit(EngineEvent.Ready); advanceUntilIdle()
+        vm.next(); advanceUntilIdle()
+        assertEquals(1, backend.log.count { it.startsWith("episode:2") })
+        // Before READY the CDN refuses the preloaded URL: one fresh resolve, no error yet.
+        engine.emit(EngineEvent.Failed("ERROR_CODE_IO_BAD_HTTP_STATUS")); advanceUntilIdle()
+        assertNull(vm.state.value.error)
+        assertEquals(2, backend.log.count { it.startsWith("episode:2") })
+        // A fresh stream that fails too is a real error: shown, not retried forever.
+        engine.emit(EngineEvent.Failed("ERROR_CODE_IO_BAD_HTTP_STATUS")); advanceUntilIdle()
+        assertNotNull(vm.state.value.error)
+        assertEquals(2, backend.log.count { it.startsWith("episode:2") })
+    }
+
+    @Test fun unknownTotalIsSentAsNull() = runTest {
+        val vm = vm() // library has no entry, episodes() is empty
+        vm.openEp("1"); advanceUntilIdle()
+        engine.emit(EngineEvent.Ready); advanceUntilIdle()
+        vm.onPosition(100.0, 1400.0); advanceUntilIdle()
+        assertNull(backend.progressTotals.last())
+
+        backend.episodesReply = { _, _, _ -> Reply.Ok(listOf("1", "2", "3")) }
+        val vm2 = vm()
+        vm2.openEp("1"); advanceUntilIdle()
+        engine.emit(EngineEvent.Ready); advanceUntilIdle()
+        vm2.onPosition(100.0, 1400.0); advanceUntilIdle()
+        assertEquals(3, backend.progressTotals.last())
+    }
+
+    @Test fun dubStartsWithSubtitlesOffSubStartsWithThemOn() = runTest {
+        backend.stream = { Reply.Ok(hls(it, subtitle = "https://subs.example/x.vtt")) }
+        val vm = vm()
+        vm.openEp("1", Mode.SUB_EN); advanceUntilIdle()
+        assertTrue(engine.prepared.last().subtitlesByDefault)
+        vm.openEp("1", Mode.DUB_EN); advanceUntilIdle()
+        assertFalse(engine.prepared.last().subtitlesByDefault)
     }
 }

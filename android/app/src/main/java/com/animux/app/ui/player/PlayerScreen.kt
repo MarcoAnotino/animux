@@ -10,7 +10,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import com.animux.app.ui.theme.Cyan
+import com.animux.app.ui.theme.TextPrimary
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -128,7 +138,8 @@ private fun Portrait(
 ) {
     Column(Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState())) {
         Header(s, onBack, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp))
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(VideoBlack)) {
+        // Portrait has no controls to hide: a single tap does nothing, a double tap seeks.
+        TapSeekBox(vm, onToggle = {}, Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(VideoBlack)) {
             VideoSurface(exo, Modifier.fillMaxSize())
             LoadingLine(s, Modifier.align(Alignment.Center))
             FullscreenButton(exit = false, onFullscreen, Modifier.align(Alignment.BottomEnd).padding(6.dp))
@@ -155,10 +166,7 @@ private fun Fullscreen(
     LaunchedEffect(controls, s.playing) {
         if (controls && s.playing) { delay(3_000); controls = false }
     }
-    Box(
-        Modifier.fillMaxSize().background(VideoBlack)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { controls = !controls },
-    ) {
+    TapSeekBox(vm, onToggle = { controls = !controls }, Modifier.fillMaxSize().background(VideoBlack)) {
         VideoSurface(exo, Modifier.fillMaxSize())
         LoadingLine(s, Modifier.align(Alignment.Center))
         if (s.error != null) {
@@ -202,6 +210,62 @@ private fun Header(s: PlayerState, onBack: () -> Unit, modifier: Modifier = Modi
                     if (s.watched) withStyle(SpanStyle(color = Green)) { append(" ✓") }
                 },
                 color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * The video area's taps: a single tap calls [onToggle] at once (no double-tap wait); a double tap on the
+ * left or right half seeks −10/+10 s through the same path as the buttons, with a fading `+10s` on that side.
+ */
+@Composable
+private fun TapSeekBox(
+    vm: PlayerViewModel, onToggle: () -> Unit, modifier: Modifier, content: @Composable BoxScope.() -> Unit,
+) {
+    val taps = remember { DoubleTapSeek() }
+    var shown by remember { mutableStateOf(false) }
+    var last by remember { mutableStateOf<TapAction.Seek?>(null) }
+    var key by remember { mutableIntStateOf(0) }
+    val toggle by rememberUpdatedState(onToggle)
+    LaunchedEffect(key) {
+        if (key == 0) return@LaunchedEffect
+        delay(650)
+        shown = false
+    }
+    Box(
+        modifier.pointerInput(Unit) {
+            detectTapGestures(onTap = { o ->
+                when (val a = taps.onTap(o.x, size.width.toFloat(), SystemClock.uptimeMillis())) {
+                    TapAction.Toggle -> toggle()
+                    is TapAction.Seek -> {
+                        if (a.undoToggle) toggle()
+                        vm.seekBy(a.deltaS)
+                        last = a; shown = true; key++
+                    }
+                }
+            })
+        },
+    ) {
+        content()
+        val forward = (last?.deltaS ?: 0.0) > 0
+        AnimatedVisibility(
+            visible = shown, enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(if (forward) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 32.dp),
+        ) {
+            val total = kotlin.math.abs(last?.totalS ?: 0.0).toInt()
+            Text(
+                buildAnnotatedString {
+                    if (forward) {
+                        append("+${total}s ")
+                        withStyle(SpanStyle(color = Cyan)) { append("»") }
+                    } else {
+                        withStyle(SpanStyle(color = Cyan)) { append("«") }
+                        append(" -${total}s")
+                    }
+                },
+                color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.background(Scrim, RoundedCornerShape(6.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
             )
         }
     }

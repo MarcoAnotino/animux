@@ -90,9 +90,11 @@ class AnimuxPlayer(context: Context) : PlaybackEngine {
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
+        // Dub modes start with text off; turning subs on in the menu picks the preferred language.
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .apply { if (request.audioLang.isNotEmpty()) setPreferredAudioLanguage(request.audioLang) }
             .apply { if (request.subtitleLang.isNotEmpty()) setPreferredTextLanguage(request.subtitleLang) }
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !request.subtitlesByDefault)
             .build()
 
         val item = MediaItem.Builder().setUri(request.url)
@@ -103,7 +105,7 @@ class AnimuxPlayer(context: Context) : PlaybackEngine {
                     MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(File(request.subtitlePath)))
                         .setMimeType(request.subtitleMime)
                         .setLanguage(request.subtitleLang.ifEmpty { null })
-                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                        .setSelectionFlags(if (request.subtitlesByDefault) C.SELECTION_FLAG_DEFAULT else 0)
                         .build(),
                 ),
             )
@@ -199,7 +201,10 @@ class AnimuxPlayer(context: Context) : PlaybackEngine {
             g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { g.getTrackFormat(it).sampleMimeType !in CAPTIONS }
         }
         val textOn = C.TRACK_TYPE_TEXT !in exo.trackSelectionParameters.disabledTrackTypes && text.any { it.isSelected }
-        listener(EngineEvent.Tracks(audio, text.isNotEmpty(), textOn, exo.videoSize.height))
+        val selected = text.firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it) } }
+        val lang = (selected ?: text.firstOrNull()?.getTrackFormat(0))?.language
+            ?.takeIf { it != C.LANGUAGE_UNDETERMINED }.orEmpty()
+        listener(EngineEvent.Tracks(audio, text.isNotEmpty(), textOn, lang, exo.videoSize.height))
     }
 
     private fun describe(error: PlaybackException): String = when (error.errorCode) {
