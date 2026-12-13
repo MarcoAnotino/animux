@@ -93,7 +93,7 @@ fueron "Sousou no Frieren" ep 5 en cada modo.
 | Medida | Valor |
 |---|---|
 | Arranque en frío hasta la primera pantalla (`am start -W`, TotalTime, 3 corridas) | 694 / 692 / 677 ms, mediana 692 ms |
-| Búsqueda ("frieren" hasta ver resultados, sub en) | ~2 s (medida con sondeos de `uiautomator`, que suman ~1 s) |
+| Búsqueda ("frieren" hasta ver resultados, sub en) | ~2 s, cota superior (medida con sondeos de `uiautomator`, que suman ~1 s) |
 
 | Modo | Fuente | Resolver (línea `RESOLVE`) | Hasta reproducir (`READY`) | Pausas de carga en 60 s |
 |---|---|---|---|---|
@@ -102,11 +102,12 @@ fueron "Sousou no Frieren" ep 5 en cada modo.
 | dub es | animeav1 (mp4 1080p) | 5,7 s | 9,2 s | 0 |
 | dub en | miruro (1080p, audio `en`) | 2,1 s | 6,9 s | 0 |
 
-- Cero ANR (`Input dispatching timed out`) en el registro de la sesión de prueba.
+- Cero ANR (`Input dispatching timed out`), pero el registro se limpió entre modos: el conteo
+  cubre solo el último tramo (desde sub es), no toda la sesión.
 - Hubo 502 sueltos del CDN de miruro en sub en; ExoPlayer los reintentó sin pausas visibles.
 - En sub en, el resolver se midió entre `OPEN` y `PLAYER prepare` (no se registró `RESOLVE`).
-- En dub en, la reproducción arrancó en 68 s porque el episodio 5 ya tenía progreso guardado de
-  la corrida de sub en: el progreso es por episodio y se comparte entre modos.
+- En dub en, la reproducción empezó desde el segundo 68 por el progreso guardado
+  de la corrida de sub en: el progreso es por episodio y se comparte entre modos.
 
 ### Biblioteca
 
@@ -117,12 +118,17 @@ fueron "Sousou no Frieren" ep 5 en cada modo.
   `progress`.
 - `history.json` es un JSON propio de la app (episodio, id, idioma, modo, título, fecha); el
   historial de la Mac (`ani-hsts`) es un TSV y no se comparte.
-- Las cinco listas (viendo, ver después, completado, favoritos, abandonado) se llenaron desde la
-  interfaz y mostraron la fila correcta.
+- Las cinco listas (viendo, ver después, completado, favoritos, abandonado) mostraron la fila
+  correcta. Completado y abandonado se llenaron desde la interfaz; viendo se llenó al reproducir;
+  las marcas de ver después y favoritos de la entrada de jkanime ya existían de pruebas anteriores.
 
 ### Observaciones
 
-- La lista "viendo" no se puede elegir desde "mover a…": un anime pasa a "viendo" al reproducirlo.
-- El modo por defecto de Ajustes cambia al usar el botón de modo de Buscar.
+- El modo por defecto de Ajustes cambia al usar el botón de modo de Buscar. Al final quedó en
+  `SUB_EN` (comprobado en `shared_prefs/animux.xml`), como al empezar.
+- Residuos de la prueba en el teléfono: la entrada de animeav1 "Sousou No Frieren" quedó en
+  abandonado, hay progreso del episodio 5 en tres entradas y el historial tiene esas
+  reproducciones. Ver `files/library.json` y `files/history.json`.
+- Después de esta pasada se desinstaló `com.animux.spike` (con permiso del usuario).
 - La búsqueda en sub en incluye títulos sin episodios publicados (por ejemplo la 3.ª temporada,
   "? eps"); al abrirla, Episodios muestra el error con el botón "reintentar".
