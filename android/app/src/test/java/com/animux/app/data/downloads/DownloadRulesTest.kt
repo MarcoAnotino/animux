@@ -20,4 +20,17 @@ class DownloadRulesTest {
         assertFalse(DownloadRules.canStart(999_999_999))
         assertTrue(DownloadRules.canStart(1_000_000_000))
     }
+
+    @Test fun canContinueKeepsAFloorWhileDownloading() {
+        assertFalse(DownloadRules.canContinue(299_999_999))
+        assertTrue(DownloadRules.canContinue(300_000_000))
+    }
+
+    /** A new resolve gives a new URL: the unfinished bytes of the old one are removed, never merged. */
+    @Test fun mustReplaceAnUnfinishedDownloadFromAnotherUrl() {
+        assertFalse(DownloadRules.mustReplace(existingUri = null, existingCompleted = false, newUri = "https://a/1"))
+        assertTrue(DownloadRules.mustReplace("https://a/1", false, "https://a/2"))
+        assertFalse(DownloadRules.mustReplace("https://a/1", false, "https://a/1"))
+        assertFalse(DownloadRules.mustReplace("https://a/1", true, "https://a/2"))
+    }
 }

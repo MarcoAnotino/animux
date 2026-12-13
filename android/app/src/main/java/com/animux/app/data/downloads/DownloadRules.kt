@@ -17,4 +17,16 @@ object DownloadRules {
     }
 
     fun canStart(freeBytes: Long): Boolean = freeBytes >= MIN_FREE_BYTES
+
+    /** While downloading, free space may not fall under this: a download never fills the phone. */
+    const val MIN_FREE_WHILE_DOWNLOADING = 300_000_000L
+
+    fun canContinue(freeBytes: Long): Boolean = freeBytes >= MIN_FREE_WHILE_DOWNLOADING
+
+    /**
+     * An unfinished download whose URL differs from the new resolve is removed before the new one is
+     * added. Media3 would otherwise merge them, and the old URL's bytes stay in the cache unreachable.
+     */
+    fun mustReplace(existingUri: String?, existingCompleted: Boolean, newUri: String): Boolean =
+        existingUri != null && !existingCompleted && existingUri != newUri
 }

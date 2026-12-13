@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -36,10 +37,18 @@ class DownloadsService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureChannel()
-        ServiceCompat.startForeground(
-            this, NOTIFICATION_ID, notification(runtime.state.value),
-            if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
-        )
+        try {
+            ServiceCompat.startForeground(
+                this, NOTIFICATION_ID, notification(runtime.state.value),
+                if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
+            )
+        } catch (e: IllegalStateException) {
+            // ForegroundServiceStartNotAllowedException (background start, or Android 15's daily
+            // dataSync limit used up): stop; the queue stays for the next app open.
+            Log.w(TAG, "foreground start refused: ${e.javaClass.simpleName}")
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_CANCEL) runtime.cancelAll()
         if (work?.isActive != true) {
             work = scope.launch {
@@ -108,12 +117,18 @@ class DownloadsService : Service() {
     }
 
     companion object {
+        private const val TAG = "AnimuxDownloads"
         private const val CHANNEL = "descargas"
         private const val NOTIFICATION_ID = 41
         private const val ACTION_CANCEL = "com.animux.app.downloads.CANCEL"
 
-        fun start(context: Context) {
+        /** Returns false when Android refuses the start (app in the background); the queue keeps waiting. */
+        fun start(context: Context): Boolean = try {
             ContextCompat.startForegroundService(context, Intent(context, DownloadsService::class.java))
+            true
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "start refused: ${e.javaClass.simpleName}")
+            false
         }
     }
 }

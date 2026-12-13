@@ -3,7 +3,7 @@ package com.animux.app.data.downloads
 import com.animux.app.data.AnimuxBackend
 import com.animux.app.data.Reply
 import com.animux.app.data.Stream
-import com.animux.app.data.isHttpsUrl
+import com.animux.app.data.isDownloadableUrl
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -48,10 +48,21 @@ class DownloadWorker(
         data class GiveUp(val message: String) : Attempt
     }
 
+    /** How one queue entry ended, for the run loop. */
+    private enum class End { NEXT, FAILED, FAILED_CONNECTION, STOP }
+
+    /** The allowed network came back: start a run if one is not going and something waits. */
+    fun shouldResume(): Boolean = !_state.value.running && queue.next() != null && downloader.networkReady()
+
+    private fun queued(id: String) = queue.entries().any { it.key.id == id }
+
     fun refresh() = _state.update { it.copy(queued = queue.entries(), completed = downloader.completedIds()) }
 
     suspend fun runUntilEmpty() {
         _state.update { it.copy(running = true, message = null) }
+        // Entries that just failed for lack of connection; FAILURE_STREAK in a row means the network,
+        // not the episodes, is broken: they go back to waiting instead of staying failed.
+        val streak = mutableListOf<String>()
         try {
             while (true) {
                 refresh()
@@ -61,14 +72,25 @@ class DownloadWorker(
                     continue
                 }
                 if (!DownloadRules.canStart(freeBytes())) {
-                    _state.update { it.copy(message = "poco espacio: libera al menos 1 GB") }
+                    _state.update { it.copy(message = LOW_SPACE) }
                     break
                 }
                 if (!downloader.networkReady()) {
                     _state.update { it.copy(message = WAITING_FOR_NETWORK) }
                     break
                 }
-                if (!runEntry(entry)) break
+                when (runEntry(entry)) {
+                    End.STOP -> break
+                    End.FAILED_CONNECTION -> {
+                        streak += entry.key.id
+                        if (streak.size >= FAILURE_STREAK) {
+                            streak.forEach(queue::retry)
+                            _state.update { it.copy(message = CONNECTION_LOST) }
+                            break
+                        }
+                    }
+                    End.NEXT, End.FAILED -> streak.clear()
+                }
             }
         } finally {
             _state.update { it.copy(running = false, active = null) }
@@ -76,8 +98,7 @@ class DownloadWorker(
         }
     }
 
-    /** Returns false when the whole run must stop (network gone). */
-    private suspend fun runEntry(entry: QueueEntry): Boolean {
+    private suspend fun runEntry(entry: QueueEntry): End {
         val id = entry.key.id
         val label = "${entry.title.ifEmpty { entry.key.seriesId }} ep ${entry.key.episode}"
         var attempt = entry.attempts
@@ -85,34 +106,49 @@ class DownloadWorker(
             attempt++
             val result = attemptOnce(entry, label)
             _state.update { it.copy(active = null) }
+            var connection = false
             val problem = when (result) {
                 is Attempt.Finished -> when (val outcome = result.outcome) {
-                    DownloadOutcome.Done -> { queue.remove(id); return true }
-                    DownloadOutcome.Cancelled -> { queue.remove(id); return true }
+                    DownloadOutcome.Done -> {
+                        // Deleted by the user while it ran: what arrived is not kept.
+                        if (!queued(id)) discard(id) else queue.remove(id)
+                        return End.NEXT
+                    }
+                    DownloadOutcome.Cancelled -> { queue.remove(id); subtitleFile(id)?.delete(); return End.NEXT }
                     DownloadOutcome.WaitingForNetwork -> {
                         _state.update { it.copy(message = WAITING_FOR_NETWORK) }
-                        return false
+                        return End.STOP
+                    }
+                    DownloadOutcome.LowSpace -> {
+                        _state.update { it.copy(message = LOW_SPACE) }
+                        return End.STOP
                     }
                     DownloadOutcome.TooBig -> {
                         downloader.remove(id)
-                        return fail(id, label, MAX_ATTEMPTS, "episodio de más de 3 GB")
+                        return fail(id, label, MAX_ATTEMPTS, "episodio de más de 3 GB", connection = false)
                     }
                     DownloadOutcome.Expired -> "el enlace caducó"
-                    is DownloadOutcome.Failed -> outcome.message
+                    is DownloadOutcome.Failed -> { connection = outcome.connection; outcome.message }
                 }
-                is Attempt.Retry -> result.message
-                is Attempt.GiveUp -> return fail(id, label, MAX_ATTEMPTS, result.message)
+                // A resolve that fails outright is as likely the network as the provider.
+                is Attempt.Retry -> { connection = true; result.message }
+                is Attempt.GiveUp -> return fail(id, label, MAX_ATTEMPTS, result.message, connection = false)
             }
-            if (attempt >= MAX_ATTEMPTS) return fail(id, label, attempt, problem)
+            if (attempt >= MAX_ATTEMPTS) return fail(id, label, attempt, problem, connection)
             log("DOWNLOAD retry id-hash=${hash(id).take(8)} reason=$problem")
         }
     }
 
-    private fun fail(id: String, label: String, attempts: Int, message: String): Boolean {
+    private fun discard(id: String) {
+        downloader.remove(id)
+        subtitleFile(id)?.delete()
+    }
+
+    private fun fail(id: String, label: String, attempts: Int, message: String, connection: Boolean): End {
         queue.markFailed(id, attempts)
         subtitleFile(id)?.delete()
         _state.update { it.copy(message = "$label: $message") }
-        return true
+        return if (connection) End.FAILED_CONNECTION else End.FAILED
     }
 
     private suspend fun attemptOnce(entry: QueueEntry, label: String): Attempt {
@@ -122,7 +158,9 @@ class DownloadWorker(
             is Reply.Err -> return Attempt.Retry(r.message)
         }
         if (stream.ext.equals("html", ignoreCase = true)) return Attempt.GiveUp("solo ofrece reproductor web")
-        if (!isHttpsUrl(stream.url)) return Attempt.GiveUp("URL de descarga no segura")
+        if (!isDownloadableUrl(stream.url)) return Attempt.GiveUp("URL de descarga no segura")
+        // Deleted by the user while it resolved: nothing is copied or downloaded.
+        if (!queued(key.id)) return Attempt.Finished(DownloadOutcome.Cancelled)
         val subtitle = copySubtitle(key.id, stream)
         val meta = DownloadMeta(
             seriesId = key.seriesId, seriesTitle = entry.title, mode = key.mode, episode = key.episode,
@@ -133,6 +171,7 @@ class DownloadWorker(
         _state.update { it.copy(active = ActiveDownload(key.id, label, 0, 0f)) }
         val outcome = downloader.download(key.id, stream, meta, hd()) { bytes, percent ->
             _state.update { it.copy(active = ActiveDownload(key.id, label, bytes, percent)) }
+            DownloadRules.canContinue(freeBytes())
         }
         return Attempt.Finished(outcome)
     }
@@ -176,6 +215,10 @@ class DownloadWorker(
     companion object {
         const val MAX_ATTEMPTS = 2
         const val WAITING_FOR_NETWORK = "esperando wi-fi"
+        const val CONNECTION_LOST = "sin conexión: la cola espera"
+        const val LOW_SPACE = "poco espacio: libera al menos 1 GB"
+        /** Entries in a row that fail for lack of connection before the run pauses the queue. */
+        const val FAILURE_STREAK = 3
         private const val AUTO = "auto"
         private val SAFE_EXT = Regex("[a-z0-9]{1,5}")
 

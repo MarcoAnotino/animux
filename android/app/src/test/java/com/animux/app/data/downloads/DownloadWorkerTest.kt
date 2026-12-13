@@ -23,12 +23,15 @@ private class FakeDownloader(val log: MutableList<String>) : MediaDownloader {
     val completed = mutableSetOf<String>()
     val metas = mutableMapOf<String, DownloadMeta>()
     var ready = true
+    /** Runs while the download is in progress (after the first progress report). */
+    var during: (String) -> Unit = {}
     override suspend fun download(
-        id: String, stream: Stream, meta: DownloadMeta, hd: Boolean, onProgress: (Long, Float) -> Unit,
+        id: String, stream: Stream, meta: DownloadMeta, hd: Boolean, onProgress: (Long, Float) -> Boolean,
     ): DownloadOutcome {
         log += "download:${meta.episode}"
         metas[id] = meta
-        onProgress(10, 50f)
+        during(id)
+        if (!onProgress(10, 50f)) { log += "lowSpace:${meta.episode}"; return DownloadOutcome.LowSpace }
         val outcome = outcomes[id]?.removeFirstOrNull() ?: DownloadOutcome.Done
         if (outcome == DownloadOutcome.Done) completed += id
         return outcome
@@ -204,5 +207,104 @@ class DownloadWorkerTest {
         assertEquals(null, w.state.value.active)
         assertEquals(setOf(key("1").id), w.state.value.completed)
         assertFalse(w.state.value.running)
+    }
+
+    // ---- final review fixes ----
+
+    private fun withSubtitle() {
+        val cached = tmp.newFile("cached.vtt").apply { writeText("WEBVTT") }
+        backend.episodeReply = { _, _, _ -> Reply.Ok(stream(subtitle = "https://subs.example/a.vtt")) }
+        backend.subtitleFileReply = { Reply.Ok(SubtitleFile(cached.path, "text/vtt")) }
+    }
+
+    private fun subtitleFiles() = subs.listFiles()?.toList().orEmpty()
+
+    @Test fun privateHostDownloadUrlIsRefused() = runTest {
+        enqueue("1")
+        backend.episodeReply = { _, _, _ -> Reply.Ok(stream(url = "https://192.168.1.10/a.mp4", ext = "mp4")) }
+        val w = worker()
+        w.runUntilEmpty()
+        assertTrue(log.none { it.startsWith("download:") })
+        assertTrue(queue.entries().single().failed)
+        assertEquals("Frieren ep 1: URL de descarga no segura", w.state.value.message)
+    }
+
+    @Test fun episodeDeletedWhileResolvingIsNotDownloaded() = runTest {
+        enqueue("1", "2")
+        withSubtitle()
+        val inner = backend.episodeReply
+        backend.episodeReply = { id, n, m -> if (n == "1") queue.remove(key("1").id); inner(id, n, m) }
+        worker().runUntilEmpty()
+        assertEquals(listOf("resolve:1", "resolve:2", "download:2"), log)
+        assertFalse(key("1").id in downloader.completed)
+        assertEquals(1, subtitleFiles().size) // only ep 2's
+    }
+
+    @Test fun episodeDeletedWhileDownloadingIsRemovedWithItsSubtitle() = runTest {
+        enqueue("1", "2")
+        withSubtitle()
+        downloader.during = { id -> if (id == key("1").id) queue.remove(id) }
+        worker().runUntilEmpty()
+        assertTrue("remove:${key("1").id}" in log)
+        assertFalse(key("1").id in downloader.completed)
+        assertTrue(key("2").id in downloader.completed)
+        assertEquals(1, subtitleFiles().size)
+    }
+
+    @Test fun cancelledDownloadDeletesItsSubtitle() = runTest {
+        enqueue("1")
+        withSubtitle()
+        downloader.outcomes[key("1").id] = ArrayDeque(listOf(DownloadOutcome.Cancelled))
+        worker().runUntilEmpty()
+        assertTrue(subtitleFiles().isEmpty())
+        assertTrue(queue.entries().isEmpty())
+    }
+
+    @Test fun lowSpaceDuringDownloadStopsAndKeepsTheEntry() = runTest {
+        enqueue("1", "2")
+        free = 1_500_000_000
+        downloader.during = { free = 200_000_000 }
+        val w = worker()
+        w.runUntilEmpty()
+        assertEquals(listOf("resolve:1", "download:1", "lowSpace:1"), log)
+        val left = queue.entries()
+        assertEquals(listOf(key("1"), key("2")), left.map { it.key })
+        assertTrue(left.none { it.failed })
+        assertEquals("poco espacio: libera al menos 1 GB", w.state.value.message)
+    }
+
+    @Test fun connectionFailuresInARowPauseTheQueueInsteadOfFailingIt() = runTest {
+        enqueue("1", "2", "3", "4", "5")
+        backend.episodeReply = { _, _, _ -> Reply.Err("timed out") }
+        val w = worker()
+        w.runUntilEmpty()
+        assertEquals(6, log.count { it.startsWith("resolve:") }) // 3 episodes x 2 attempts, then stop
+        val left = queue.entries()
+        assertEquals(5, left.size)
+        assertTrue(left.none { it.failed })
+        assertEquals(DownloadWorker.CONNECTION_LOST, w.state.value.message)
+    }
+
+    @Test fun serverErrorsDoNotPauseTheQueue() = runTest {
+        enqueue("1", "2", "3")
+        listOf("1", "2", "3").forEach {
+            downloader.outcomes[key(it).id] = ArrayDeque(listOf(DownloadOutcome.Failed("el servidor respondió 500"), DownloadOutcome.Failed("el servidor respondió 500")))
+        }
+        worker().runUntilEmpty()
+        assertTrue(queue.entries().all { it.failed })
+    }
+
+    @Test fun shouldResumeOnlyWhenIdleWithWorkAndNetwork() = runTest {
+        val w = worker()
+        assertFalse(w.shouldResume())
+        enqueue("1")
+        downloader.ready = false
+        assertFalse(w.shouldResume())
+        downloader.ready = true
+        assertTrue(w.shouldResume())
+        var duringRun: Boolean? = null
+        downloader.during = { duringRun = w.shouldResume() }
+        w.runUntilEmpty()
+        assertEquals(false, duringRun)
     }
 }

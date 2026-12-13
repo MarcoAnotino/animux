@@ -1,6 +1,11 @@
 package com.animux.app.data.downloads
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
 import android.os.StatFs
 import android.util.Log
 import androidx.annotation.OptIn
@@ -52,6 +57,23 @@ class DownloadsRuntime(
             override fun onInitialized(dm: DownloadManager) = worker.refresh()
         })
         worker.refresh()
+        resumeWhenNetworkReturns()
+    }
+
+    /**
+     * After "esperando wi-fi" the service stops; this restarts it when a validated network comes back.
+     * Registered once for the process (the runtime is a process singleton). If Android refuses the
+     * start because the app is in the background, the queue waits for the next app open.
+     */
+    private fun resumeWhenNetworkReturns() {
+        val cm = app.getSystemService(ConnectivityManager::class.java) ?: return
+        val main = Handler(Looper.getMainLooper())
+        cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+                main.post { if (worker.shouldResume()) DownloadsService.start(app) }
+            }
+        })
     }
 
     /** Queues episodes and starts the service; returns how many were new. */

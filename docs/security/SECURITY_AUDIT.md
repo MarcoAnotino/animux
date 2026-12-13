@@ -252,12 +252,23 @@ hostil (ver `THREAT_MODEL.md`).
   - descargar un episodio, la serie completa o solo los no vistos, y verlos sin conexión;
   - exportar e importar la biblioteca con el selector de archivos del sistema (SAF).
 - **Amenazas consideradas y controles:**
-  - **URL de descarga maliciosa:** la URL sale de `episode()`, que ya valida esquema y host (SEC-07). Además `DownloadWorker` rechaza todo lo que no sea `https` ("URL de descarga no segura") y las fuentes de solo Web Player. Media3 descarga sin redirecciones entre protocolos.
-  - **Agotamiento del almacenamiento:** se exige 1 GB libre antes de empezar cada episodio; tope de 3 GB por episodio (la descarga se cancela y se borra); cola de máximo 300 episodios; una descarga a la vez; 720p por defecto.
+  - **URL de descarga maliciosa o SSRF:** la URL sale de `episode()`, que solo exige esquema permitido y un host (SEC-07). Las descargas no pasan por el proxy de Python, así que Kotlin aplica su propio bloqueo (`isDownloadableUrl`):
+    - solo `https`;
+    - rechaza localhost, loopback, redes privadas, link-local (incluido `169.254.169.254`), CGNAT, multicast, ULA de IPv6, IPv4 mapeadas y formas numéricas ofuscadas (`2130706433`, `127.1`, `0x7f…`);
+    - se comprueba antes de empezar (`DownloadWorker`) y en cada petición de playlist, segmento o clave (resolver de Media3);
+    - Media3 no sigue redirecciones entre protocolos.
+    - Residual: las redirecciones del mismo protocolo y los nombres DNS que resuelven a IPs privadas no se vuelven a comprobar (igual que T19).
+  - **Fuentes de solo Web Player:** se rechazan.
+  - **Agotamiento del almacenamiento:**
+    - 1 GB libre para empezar cada episodio, y 300 MB mínimo durante la descarga (si baja de ahí, se detiene, se borra lo parcial y la cola espera);
+    - tope de 3 GB por episodio; cola de máximo 300; una descarga a la vez; 720p por defecto;
+    - cuando una nueva resolución cambia la URL, la descarga parcial anterior se borra antes de empezar, para que no queden bytes huérfanos en la caché;
+    - un episodio borrado mientras se resolvía o descargaba no se conserva, y su subtítulo se borra.
   - **Acceso de otras apps a los videos:** todo vive en almacenamiento privado (`noBackupFilesDir/downloads`), fuera de la galería y de los respaldos. No se usa almacenamiento compartido ni se pide permiso de archivos. Los subtítulos copiados usan nombres `sha256(id)`, nunca el título del proveedor.
   - **Privacidad en la pantalla de bloqueo:** la notificación es `VISIBILITY_PRIVATE` con versión pública "animux · descargando", sin título del anime.
   - **Componentes nuevos:** `DownloadsService` con `exported=false` y tipo `dataSync`; la acción "cancelar" usa un `PendingIntent` explícito e inmutable.
   - **URLs firmadas que caducan:** cada episodio se resuelve justo antes de descargarlo. Con 403, 404 o 410 se resuelve de nuevo una vez y luego se marca como fallido, sin reintentos infinitos.
+  - **Caída de internet:** si 3 episodios seguidos fallan sin respuesta del servidor, la cola se pausa ("sin conexión: la cola espera") en lugar de marcar todo como fallido. Al volver una red validada, la cola se reanuda si Android permite iniciar el servicio; si lo rechaza (app en segundo plano o límite diario de `dataSync`), se registra y la cola espera a la próxima apertura, sin cerrar la app.
   - **Datos móviles:** solo Wi-Fi por defecto; el usuario puede cambiarlo en Ajustes.
   - **Respaldo:** el archivo lo elige el usuario por SAF, sin permiso de almacenamiento. La importación valida tamaño (5 MB, antes de entrar a Python), formato `animux-backup`, versión 1 y tipos. Escribe de forma atómica y restaura la biblioteca si falla el historial; pide confirmación "sí / no" antes de reemplazar.
 - **Permisos nuevos:**

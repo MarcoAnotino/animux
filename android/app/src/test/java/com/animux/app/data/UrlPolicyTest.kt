@@ -34,4 +34,18 @@ class UrlPolicyTest {
             assertFalse(it, isHttpsUrl(it))
         }
     }
+
+    /** Downloads skip the Python proxy, so Kotlin blocks LAN, loopback and metadata hosts itself (SEC-05/T19). */
+    @Test fun downloadUrlsRejectPrivateAndLocalHosts() {
+        listOf("https://cdn.example/a.m3u8", "https://8.8.8.8/x.mp4", "https://[2001:4860::1]/x", "https://172.32.0.1/x").forEach {
+            assertTrue(it, isDownloadableUrl(it))
+        }
+        listOf(
+            "http://cdn.example/x", "https://127.0.0.1/x", "https://localhost/x", "https://a.localhost/x",
+            "https://10.0.0.5/x", "https://172.16.3.4/x", "https://192.168.1.1/x", "https://169.254.169.254/latest",
+            "https://0.0.0.0/x", "https://100.64.0.1/x", "https://224.0.0.1/x", "https://255.255.255.255/x",
+            "https://[::1]/x", "https://[fe80::1]/x", "https://[fd00::1]/x", "https://[::ffff:127.0.0.1]/x", "https://[::]/x",
+            "https://2130706433/x", "https://127.1/x", "https://0x7f.0.0.1/x", "https://017700000001/x", "file:///etc/hosts", "",
+        ).forEach { assertFalse(it, isDownloadableUrl(it)) }
+    }
 }

@@ -20,12 +20,14 @@ import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.scheduler.Requirements
 import com.animux.app.data.Stream
+import com.animux.app.data.isDownloadableUrl
 import com.animux.app.ui.player.isHls
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
@@ -51,9 +53,16 @@ class Media3Downloader(
         .setConnectTimeoutMs(15_000)
         .setReadTimeoutMs(30_000)
 
-    /** Adds the active download's headers to every request (one download runs at a time). */
+    /**
+     * Every playlist, segment and key request passes here: only https to a public host (the Python
+     * proxy's private-host block, SEC-05/SEC-25), with the active download's headers added.
+     * Same-protocol redirects are followed inside the HTTP stack and are not re-checked (residual, T19).
+     */
     private val upstream: DataSource.Factory =
-        ResolvingDataSource.Factory(http) { spec -> spec.withAdditionalHeaders(headers.get()) }
+        ResolvingDataSource.Factory(http) { spec ->
+            if (!isDownloadableUrl(spec.uri.toString())) throw IOException("host no permitido para descargas")
+            spec.withAdditionalHeaders(headers.get())
+        }
 
     val manager = DownloadManager(context, database, cache, upstream, Executors.newFixedThreadPool(2)).apply {
         maxParallelDownloads = 1
@@ -67,7 +76,7 @@ class Media3Downloader(
     override fun networkReady(): Boolean = requirements().checkRequirements(context)
 
     override suspend fun download(
-        id: String, stream: Stream, meta: DownloadMeta, hd: Boolean, onProgress: (Long, Float) -> Unit,
+        id: String, stream: Stream, meta: DownloadMeta, hd: Boolean, onProgress: (Long, Float) -> Boolean,
     ): DownloadOutcome = withContext(Dispatchers.Main) {
         headers.set(buildMap {
             if (stream.referer.isNotEmpty()) put("Referer", stream.referer)
@@ -83,6 +92,16 @@ class Media3Downloader(
             buildRequest(id, stream, meta, hd)
         } catch (e: IOException) {
             return@withContext classify(e)
+        }
+
+        // A fresh resolve has a new URL: Media3 would merge it into the old request and the old URL's
+        // bytes would stay in the cache, unreachable. Remove the unfinished one first (restart from 0).
+        val existing = manager.downloadIndex.getDownload(id)
+        if (DownloadRules.mustReplace(
+                existing?.request?.uri?.toString(), existing?.state == Download.STATE_COMPLETED, request.uri.toString(),
+            ) && !removeAndWait(id)
+        ) {
+            return@withContext DownloadOutcome.Failed("no se pudo limpiar la descarga anterior")
         }
 
         val result = CompletableDeferred<DownloadOutcome>()
@@ -108,7 +127,10 @@ class Media3Downloader(
                 delay(1_000)
                 val current = manager.currentDownloads.firstOrNull { it.request.id == id }
                 if (current != null) {
-                    onProgress(current.bytesDownloaded, current.percentDownloaded.coerceAtLeast(0f))
+                    if (!onProgress(current.bytesDownloaded, current.percentDownloaded.coerceAtLeast(0f))) {
+                        manager.removeDownload(id)
+                        return@withContext DownloadOutcome.LowSpace
+                    }
                     if (current.bytesDownloaded > DownloadRules.MAX_EPISODE_BYTES) {
                         manager.removeDownload(id)
                         return@withContext DownloadOutcome.TooBig
@@ -185,10 +207,27 @@ class Media3Downloader(
                 return if (cause.responseCode in EXPIRED_CODES) DownloadOutcome.Expired
                 else DownloadOutcome.Failed("el servidor respondió ${cause.responseCode}")
             }
-            if (cause is HttpDataSource.HttpDataSourceException) return DownloadOutcome.Failed("falló la conexión")
+            if (cause is HttpDataSource.HttpDataSourceException) return DownloadOutcome.Failed("falló la conexión", connection = true)
             cause = cause.cause
         }
         return DownloadOutcome.Failed("falló la descarga")
+    }
+
+    /** Removes [id] and waits until its bytes are gone; false if that takes over [REMOVE_TIMEOUT_MS]. */
+    private suspend fun removeAndWait(id: String): Boolean {
+        val removed = CompletableDeferred<Unit>()
+        val listener = object : DownloadManager.Listener {
+            override fun onDownloadRemoved(dm: DownloadManager, download: Download) {
+                if (download.request.id == id) removed.complete(Unit)
+            }
+        }
+        manager.addListener(listener)
+        return try {
+            manager.removeDownload(id)
+            withTimeoutOrNull(REMOVE_TIMEOUT_MS) { removed.await() } != null
+        } finally {
+            manager.removeListener(listener)
+        }
     }
 
     override fun remove(id: String) {
@@ -226,5 +265,6 @@ class Media3Downloader(
     private companion object {
         val EXPIRED_CODES = setOf(403, 404, 410)
         const val NETWORK_GRACE_MS = 30_000L
+        const val REMOVE_TIMEOUT_MS = 15_000L
     }
 }
