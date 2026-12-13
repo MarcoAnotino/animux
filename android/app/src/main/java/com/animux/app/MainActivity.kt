@@ -10,15 +10,14 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.animux.app.data.AnimuxBackend
-import com.animux.app.data.PythonBridge
 import com.animux.app.data.Settings
-import com.animux.app.data.SharedPrefsSettings
 import com.animux.app.ui.player.PipHost
 
 class MainActivity : ComponentActivity(), PipHost {
-    private val backend: AnimuxBackend by lazy { PythonBridge(this) }
+    // Owned by the application, not the activity: see AnimuxApplication.
+    internal val backend: AnimuxBackend get() = (application as AnimuxApplication).backend
 
-    private val settings: Settings by lazy { SharedPrefsSettings(this) }
+    internal val settings: Settings get() = (application as AnimuxApplication).settings
 
     private var pipEnabled = false
 
