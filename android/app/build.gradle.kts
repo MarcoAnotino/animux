@@ -21,7 +21,11 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
-    buildFeatures { compose = true }
+    // BuildConfig.DEBUG gates diagnostic logs out of release builds (SEC-11).
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 
 chaquopy {

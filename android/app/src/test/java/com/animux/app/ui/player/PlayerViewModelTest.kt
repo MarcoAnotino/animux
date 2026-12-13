@@ -256,6 +256,14 @@ class PlayerViewModelTest {
         assertEquals(listOf("proxyStop", "episode:1:auto:auto", "subtitle", "proxyStart:1"), backend.log)
     }
 
+    @Test fun localSchemeStreamsAreRefused() = runTest {
+        backend.stream = { Reply.Ok(mp4(it).copy(url = "file:///data/data/com.animux.app/files/library.json")) }
+        val vm = vm()
+        vm.openEp("1", Mode.DUB_ES, "animeav1"); advanceUntilIdle()
+        assertTrue(engine.prepared.isEmpty())
+        assertTrue(vm.state.value.error!!, vm.state.value.error!!.contains("URL de stream inválida"))
+    }
+
     @Test fun errorShowsRetryAndChangeSource() = runTest {
         backend.stream = { Reply.Err("todas las fuentes fallaron") }
         val vm = vm()

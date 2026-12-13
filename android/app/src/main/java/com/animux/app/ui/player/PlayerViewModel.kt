@@ -1,6 +1,7 @@
 package com.animux.app.ui.player
 
 import androidx.lifecycle.ViewModel
+import com.animux.app.data.isPlayableUrl
 import com.animux.app.data.AnimuxBackend
 import com.animux.app.data.Mode
 import com.animux.app.data.Reply
@@ -231,6 +232,7 @@ class PlayerViewModel(
                 }
             }
         }
+        if (!isPlayableUrl(url)) return fail(gen, "$name: URL de stream inválida")
         log(
             "RESOLVE ok ms=${clock() - openedAt} ep=${t.episode} source=${stream.source} server=${stream.serverLabel} " +
                 "ext=${stream.ext} hls=$hls audio=${stream.audioLang} sub=${sub?.mime.orEmpty()} start=$startS",

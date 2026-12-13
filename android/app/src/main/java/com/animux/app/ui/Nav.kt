@@ -2,6 +2,7 @@ package com.animux.app.ui
 
 import android.net.Uri
 import android.util.Log
+import com.animux.app.BuildConfig
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -210,7 +211,7 @@ fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, settings: Sett
                     initializer {
                         PlayerViewModel(
                             backend, AnimuxPlayer(context), Dispatchers.Main.immediate,
-                            log = { Log.i(PLAYER_TAG, it) },
+                            log = { if (BuildConfig.DEBUG) Log.i(PLAYER_TAG, it) },
                         ).also { it.open(id, title, episode, mode, source, server) }
                     }
                 })

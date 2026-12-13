@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.animux.app.BuildConfig
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -71,7 +72,8 @@ class AnimuxPlayer(context: Context) : PlaybackEngine {
         }
         // The proxy (127.0.0.1) ignores the headers; direct MP4 hosts need them.
         val http = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
+            // https→http would downgrade a stream; the loopback proxy never redirects (SEC-09).
+            .setAllowCrossProtocolRedirects(false)
             .setDefaultRequestProperties(headers)
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(50_000, 300_000, 2_500, 5_000)
@@ -118,7 +120,7 @@ class AnimuxPlayer(context: Context) : PlaybackEngine {
                 eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo,
                 mediaLoadData: MediaLoadData, error: IOException, wasCanceled: Boolean,
             ) {
-                Log.e(
+                if (BuildConfig.DEBUG) Log.e(
                     TAG,
                     "LOAD error scheme=${loadEventInfo.uri.scheme} type=${mediaLoadData.dataType} " +
                         "${error.javaClass.simpleName}: ${error.message}",
@@ -129,7 +131,7 @@ class AnimuxPlayer(context: Context) : PlaybackEngine {
         exo.prepare()
         exo.playWhenReady = true
         _player.value = exo
-        Log.i(TAG, "PLAYER prepare hls=${request.hls} start=${request.startS} sub=${request.subtitleMime} audio=${request.audioLang}")
+        if (BuildConfig.DEBUG) Log.i(TAG, "PLAYER prepare hls=${request.hls} start=${request.startS} sub=${request.subtitleMime} audio=${request.audioLang}")
         handler.post(statusLine)
     }
 
@@ -143,7 +145,7 @@ class AnimuxPlayer(context: Context) : PlaybackEngine {
                 }
                 Player.STATE_BUFFERING -> if (wasReady) {
                     if (seeking) seekBuffers++ else rebuffers++
-                    Log.i(TAG, "REBUFFER count=$rebuffers after_seek=$seekBuffers pos=${exo.currentPosition}")
+                    if (BuildConfig.DEBUG) Log.i(TAG, "REBUFFER count=$rebuffers after_seek=$seekBuffers pos=${exo.currentPosition}")
                 }
                 Player.STATE_ENDED -> listener(EngineEvent.Ended)
             }
@@ -157,7 +159,7 @@ class AnimuxPlayer(context: Context) : PlaybackEngine {
             tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.forEach { group ->
                 for (i in 0 until group.length) {
                     val f = group.getTrackFormat(i)
-                    Log.i(TAG, "TEXT track mime=${f.sampleMimeType} lang=${f.language} selected=${group.isTrackSelected(i)} supported=${group.isTrackSupported(i)}")
+                    if (BuildConfig.DEBUG) Log.i(TAG, "TEXT track mime=${f.sampleMimeType} lang=${f.language} selected=${group.isTrackSelected(i)} supported=${group.isTrackSupported(i)}")
                 }
             }
             emitTracks(exo)
@@ -170,12 +172,12 @@ class AnimuxPlayer(context: Context) : PlaybackEngine {
             val text = cueGroup.cues.joinToString(" | ") { it.text?.toString().orEmpty() }
             if (text.isNotBlank() && now - lastCueLogMs > 10_000) {
                 lastCueLogMs = now
-                Log.i(TAG, "CUES n=${cueGroup.cues.size} text=${text.take(60)}")
+                if (BuildConfig.DEBUG) Log.i(TAG, "CUES n=${cueGroup.cues.size}")
             }
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            Log.e(TAG, "PLAYER error=${error.errorCodeName} ${error.message}")
+            if (BuildConfig.DEBUG) Log.e(TAG, "PLAYER error=${error.errorCodeName} ${error.message}")
             listener(EngineEvent.Failed(describe(error)))
         }
     }
@@ -254,7 +256,7 @@ class AnimuxPlayer(context: Context) : PlaybackEngine {
         exoListener = null
         _player.value = null
         exo.release()
-        Log.i(TAG, "PLAYER released rebuffers=$rebuffers after_seek=$seekBuffers")
+        if (BuildConfig.DEBUG) Log.i(TAG, "PLAYER released rebuffers=$rebuffers after_seek=$seekBuffers")
     }
 
     private fun logStatus() {
@@ -268,7 +270,7 @@ class AnimuxPlayer(context: Context) : PlaybackEngine {
         val texts = exo.currentTracks.groups.count { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
         val audio = exo.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
             ?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).language } }
-        Log.i(
+        if (BuildConfig.DEBUG) Log.i(
             TAG,
             "PLAYER state=$state playing=${exo.isPlaying} pos=${exo.currentPosition} buffered=${exo.bufferedPosition} " +
                 "ahead=${(exo.bufferedPosition - exo.currentPosition) / 1000}s rebuffers=$rebuffers after_seek=$seekBuffers " +

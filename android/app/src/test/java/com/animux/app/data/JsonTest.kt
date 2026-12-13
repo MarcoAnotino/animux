@@ -7,6 +7,14 @@ import org.junit.Test
 
 class JsonTest {
     @Test
+    fun nonHttpsCoversAreDropped() {
+        val local = Json.details("""{"ok":true,"cover_url":"file:///data/data/com.animux.app/files/library.json","synopsis":"s","total_episodes":3}""")
+        assertEquals("", (local as Reply.Ok).value.coverUrl)
+        val https = Json.details("""{"ok":true,"cover_url":"https://s4.anilist.co/c.jpg","synopsis":"s","total_episodes":3}""")
+        assertEquals("https://s4.anilist.co/c.jpg", (https as Reply.Ok).value.coverUrl)
+    }
+
+    @Test
     fun decodesSearchReply() {
         val reply = Json.search(
             """{"ok":true,"items":[{"id":"jkanime:https://jkanime.net/x/","title":"Frieren","total_episodes":28,"extractor":"jkanime"},

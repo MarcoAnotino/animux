@@ -40,7 +40,7 @@ object Json {
     }
 
     fun details(raw: String): Reply<Details> = decode(raw) { root ->
-        Details(root.str("cover_url"), root.str("synopsis"), root.intOr("total_episodes", 0))
+        Details(root.str("cover_url").takeIf(::isHttpsUrl).orEmpty(), root.str("synopsis"), root.intOr("total_episodes", 0))
     }
 
     fun subtitle(raw: String): Reply<SubtitleFile> = decode(raw) { root ->
