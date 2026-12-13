@@ -1,7 +1,10 @@
 package com.animux.app
 
-import android.os.Bundle
+import android.app.PictureInPictureParams
 import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -10,11 +13,14 @@ import com.animux.app.data.AnimuxBackend
 import com.animux.app.data.PythonBridge
 import com.animux.app.data.Settings
 import com.animux.app.data.SharedPrefsSettings
+import com.animux.app.ui.player.PipHost
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), PipHost {
     private val backend: AnimuxBackend by lazy { PythonBridge(this) }
 
     private val settings: Settings by lazy { SharedPrefsSettings(this) }
+
+    private var pipEnabled = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,5 +29,28 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         setContent { AnimuxApp(backend, settings) }
+    }
+
+    /** The player calls this as playback starts and stops: PiP only while something plays. */
+    override fun setPipEnabled(enabled: Boolean) {
+        if (pipEnabled == enabled) return
+        pipEnabled = enabled
+        setPictureInPictureParams(pipParams())
+    }
+
+    private fun pipParams(): PictureInPictureParams = PictureInPictureParams.Builder()
+        .setAspectRatio(Rational(16, 9))
+        .apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setAutoEnterEnabled(pipEnabled)
+                setSeamlessResizeEnabled(false)
+            }
+        }
+        .build()
+
+    // Before Android 12 there is no auto-enter: enter PiP when the user leaves (Home, recents).
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (pipEnabled && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) enterPictureInPictureMode(pipParams())
     }
 }

@@ -1,6 +1,7 @@
 package com.animux.app.ui
 
 import android.net.Uri
+import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -48,11 +50,14 @@ import com.animux.app.ui.home.HomeScreen
 import com.animux.app.ui.home.HomeViewModel
 import com.animux.app.ui.library.LibraryScreen
 import com.animux.app.ui.library.LibraryViewModel
+import com.animux.app.ui.player.AnimuxPlayer
+import com.animux.app.ui.player.PlayerScreen
+import com.animux.app.ui.player.PlayerViewModel
+import com.animux.app.ui.player.TAG as PLAYER_TAG
 import com.animux.app.ui.settings.SettingsScreen
 import com.animux.app.ui.search.SearchScreen
 import com.animux.app.ui.search.SearchViewModel
 import kotlinx.coroutines.Dispatchers
-import com.animux.app.ui.theme.Cyan
 import com.animux.app.ui.theme.Lines
 import com.animux.app.ui.theme.SurfaceBar
 
@@ -192,7 +197,30 @@ fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, settings: Sett
                     onPlay = { episode, source, server -> nav.navigate(Routes.player(id, episode, title, mode, source, server)) },
                 )
             },
-            player = { entry -> Placeholder("reproductor ${entry.arguments?.getString("episode").orEmpty()}") },
+            player = { entry ->
+                val args = entry.arguments
+                val id = args?.getString("id").orEmpty()
+                val episode = args?.getString("episode").orEmpty()
+                val title = args?.getString("title").orEmpty()
+                val mode = Mode.fromName(args?.getString("mode"))
+                val source = args?.getString("source") ?: "auto"
+                val server = args?.getString("server") ?: "auto"
+                val context = LocalContext.current.applicationContext
+                val vm: PlayerViewModel = viewModel(factory = viewModelFactory {
+                    initializer {
+                        PlayerViewModel(
+                            backend, AnimuxPlayer(context), Dispatchers.Main.immediate,
+                            log = { Log.i(PLAYER_TAG, it) },
+                        ).also { it.open(id, title, episode, mode, source, server) }
+                    }
+                })
+                PlayerScreen(
+                    vm, (vm.engine as AnimuxPlayer).player,
+                    onBack = { nav.popBackStack() },
+                    // Episodios has the fuente/calidad menus.
+                    onChangeSource = { nav.popBackStack() },
+                )
+            },
         )
     }
 }
@@ -221,11 +249,4 @@ fun NavGraphBuilder.detailDestinations(
             navArgument("server") { type = NavType.StringType; defaultValue = "auto" },
         ),
     ) { player(it) }
-}
-
-@Composable
-private fun Placeholder(name: String) {
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("$ $name", color = Cyan, style = MaterialTheme.typography.bodyLarge)
-    }
 }

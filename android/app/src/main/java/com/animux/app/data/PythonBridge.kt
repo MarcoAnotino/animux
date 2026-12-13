@@ -4,6 +4,7 @@ import android.content.Context
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -56,13 +57,7 @@ class PythonBridge(context: Context) : AnimuxBackend {
     }
 
     private suspend fun <T> call(decode: (String) -> Reply<T>, function: String, vararg args: Any?): Reply<T> =
-        withContext(dispatcher) {
-            try {
-                decode(module().callAttr(function, *args).toString())
-            } catch (e: Exception) {
-                Reply.Err(e.message ?: e.javaClass.simpleName)
-            }
-        }
+        pythonCall(dispatcher, decode) { module().callAttr(function, *args).toString() }
 
     override suspend fun search(query: String, mode: Mode) =
         call(Json::search, "search", query, mode.lang, mode.dub)
@@ -109,4 +104,20 @@ class PythonBridge(context: Context) : AnimuxBackend {
     ) = call(Json::progress, "progress", id, title, mode.lang, mode.libraryMode, episode, positionS, durationS, total)
 
     override suspend fun history(limit: Int) = call(Json::history, "history", limit)
+}
+
+/**
+ * Runs one facade call on [dispatcher]; a failure becomes Reply.Err. Cancellation is rethrown so a
+ * cancelled caller (a stale player resolve) stops instead of handling an Err it no longer wants.
+ */
+internal suspend fun <T> pythonCall(
+    dispatcher: CoroutineDispatcher, decode: (String) -> Reply<T>, invoke: () -> String,
+): Reply<T> = withContext(dispatcher) {
+    try {
+        decode(invoke())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Reply.Err(e.message ?: e.javaClass.simpleName)
+    }
 }
