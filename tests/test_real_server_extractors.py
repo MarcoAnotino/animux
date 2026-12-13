@@ -282,3 +282,32 @@ class AnimeAV1ServerOrderTests(unittest.TestCase):
         result = e._extract_matched(f"{e.base_url}/media/frieren/1")
         self.assertEqual(result["formats"][0]["http_headers"]["Referer"], "https://voe.sx/e/abc")
         self.assertTrue(any("mp4upload" in t for t in tried))
+
+
+class IframeVideoRegexTests(unittest.TestCase):
+    """A host name that merely contains "mp4" (mp4upload.com) must not make a stylesheet look like a video."""
+
+    MP4UPLOAD_PAGE = """<html><head><title>4468_11_SUB.mp4</title>
+        <link rel="stylesheet" href="https://www.mp4upload.com/player/vjs10/m4.css?15">
+        <script src="https://www.mp4upload.com/player/vjs10/player.js?4"></script></head></html>"""
+
+    def run_iframe(self, page):
+        e = AnimeAV1Extractor()
+        e._log = lambda *a, **k: None
+        e._download_webpage = Mock(return_value=page)
+        e._get_url_via_ytdlp = Mock(return_value="https://a4.mp4upload.com:183/d/x/video.mp4")
+        return e._process_single_iframe("https://www.mp4upload.com/embed-x.html", "https://animeav1.com/media/a/1", 1)
+
+    def test_mp4upload_assets_are_not_taken_for_the_video(self):
+        url = self.run_iframe(self.MP4UPLOAD_PAGE)[0]
+        self.assertEqual(url, "https://a4.mp4upload.com:183/d/x/video.mp4")
+
+    def test_real_video_links_still_match(self):
+        for page, expected in [
+            ('player.src({src: "https://cdn.test/v/video.mp4?token=1"})', "https://cdn.test/v/video.mp4?token=1"),
+            ('var a = "https://cdn.test/hls/master.m3u8";', "https://cdn.test/hls/master.m3u8"),
+            ('file: "https://cdn.test/a.mp4"', "https://cdn.test/a.mp4"),
+        ]:
+            with self.subTest(page=page):
+                url = self.run_iframe(page)[0]
+                self.assertEqual(url, expected)

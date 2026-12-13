@@ -586,10 +586,11 @@ class BaseAnimeExtractor:
             self._log(f"[{self.site_name}] [Hilo {index}] ¡Flujo m3u8 directo encontrado!")
             return iframe, iframe
 
+        # The extension must end the path: "mp4upload.com/player/m4.css" is not a video.
         patterns = [
-            r'(?:file|src|url)\s*:\s*["\']([^"\']+\.(?:m3u8|mp4)[^"\']*)["\']',
+            r'(?:file|src|url)\s*:\s*["\']([^"\']+\.(?:m3u8|mp4)(?:[?#][^"\']*)?)["\']',
             r'<source[^>]+src=["\']([^"\']+)["\']',
-            r'https?://[^"\' ]+\.(?:m3u8|mp4)[^"\' ]*'
+            r'https?://[^"\'\s<>]+\.(?:m3u8|mp4)(?:[?#][^"\'\s<>]*)?(?=["\'\s<>)]|$)',
         ]
 
         for pattern in patterns:
