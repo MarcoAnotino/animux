@@ -446,5 +446,37 @@ class MobileFacadeEpisodeTests(unittest.TestCase):
         reply = json.loads(mobile_api.proxy_start("file:///etc/passwd", "", ""))
         self.assertFalse(reply["ok"], reply)
 
+
+class HistoryFileTests(ShellHarness):
+    """SEC-12: provider titles cannot break, wipe or execute through the history file; it stays private."""
+
+    def update(self, histfile, ep_no, ident, title):
+        self.run_shell(
+            self.functions("update_history")
+            + f"\nhistfile={_sh_quote(histfile)}\nep_no={_sh_quote(ep_no)}\nid={_sh_quote(ident)}\ntitle={_sh_quote(title)}\nupdate_history\n"
+        )
+
+    def test_hostile_titles_are_stored_literally_and_never_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hist = pathlib.Path(tmp) / "ani-hsts"
+            marker = pathlib.Path(tmp) / "pwned"
+            hist.write_text("3\tjkanime:https://jkanime.net/a/\tKeep Me\n")
+            hostile = f"x;touch {marker};#|e"
+            self.update(hist, "1", "gogoanime:evil|e", hostile)
+            self.update(hist, "2", "gogoanime:evil|e", hostile + " & \\1")
+            self.assertFalse(marker.exists())
+            lines = hist.read_text().splitlines()
+            self.assertIn("3\tjkanime:https://jkanime.net/a/\tKeep Me", lines)
+            self.assertIn("2\tgogoanime:evil|e\t" + hostile + " & \\1", lines)
+            self.assertEqual(len(lines), 2, lines)
+
+    def test_history_file_is_private(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hist = pathlib.Path(tmp) / "ani-hsts"
+            hist.write_text("")
+            hist.chmod(0o644)
+            self.update(hist, "1", "miruro:a", "Frieren")
+            self.assertEqual(stat.S_IMODE(hist.stat().st_mode), 0o600)
+
 if __name__ == "__main__":
     unittest.main()

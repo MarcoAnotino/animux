@@ -4242,12 +4242,26 @@ process_hist_entry() {
 }
 
 update_history() {
-    if grep -q -- "$id" "$histfile"; then
-        sed -E "s|^[^	]+	${id}	[^	]+$|${ep_no}	${id}	${title}|" "$histfile" >"${histfile}.new"
-    else
-        cp "$histfile" "${histfile}.new"
-        printf "%s\t%s\t%s\n" "$ep_no" "$id" "$title" >>"${histfile}.new"
-    fi
+    # Titles and ids come from providers (SEC-12): pass them as data through
+    # the environment, never inside a sed/awk program. Replace the entry with
+    # the same id, or append one. The file holds watch history: keep it 0600.
+    (
+        umask 077
+        ANIMUX_HIST_EP="$ep_no" ANIMUX_HIST_ID="$id" ANIMUX_HIST_TITLE="$title" awk '
+            BEGIN {
+                FS = "\t"; OFS = "\t"
+                ep = ENVIRON["ANIMUX_HIST_EP"]; id = ENVIRON["ANIMUX_HIST_ID"]; t = ENVIRON["ANIMUX_HIST_TITLE"]
+                gsub(/[\t\r\n]/, " ", ep); gsub(/[\t\r\n]/, " ", id); gsub(/[\t\r\n]/, " ", t)
+            }
+            $2 == id { if (!found) print ep, id, t; found = 1; next }
+            { print }
+            END { if (!found) print ep, id, t }
+        ' "$histfile" >"${histfile}.new"
+    ) || {
+        rm -f "${histfile}.new"
+        return 1
+    }
+    chmod 600 "${histfile}.new" 2>/dev/null
     mv "${histfile}.new" "$histfile"
 }
 
@@ -5065,12 +5079,14 @@ for _animux_early_arg do
 done
 if [ "$doctor_early" != "1" ]; then
     [ -d "$hist_dir" ] ||
-        mkdir -p "$hist_dir" ||
+        (umask 077 && mkdir -p "$hist_dir") ||
         die "Cannot create history directory: $hist_dir"
     [ ! -f "$histfile" ] &&
         [ -f "$animux_state_root/ani-cli/ani-hsts" ] &&
         cp "$animux_state_root/ani-cli/ani-hsts" "$histfile" 2>/dev/null
-    [ ! -f "$histfile" ] && : >"$histfile"
+    [ ! -f "$histfile" ] && (umask 077 && : >"$histfile")
+    # Watch history is personal data (SEC-12): owner-only.
+    chmod 600 "$histfile" 2>/dev/null
 fi
 
 # fzf invokes a short-lived animux process for the currently highlighted
