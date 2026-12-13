@@ -4266,17 +4266,22 @@ update_history() {
 }
 
 download() {
+    # The title comes from the provider: keep it a plain file name inside
+    # $download_dir (no path separators, no yt-dlp %(...)s templates, no
+    # leading dot or dash).
+    _dl_name=$(printf '%s' "$2" | tr -d '\000-\037' | tr '/\\%' '___' | sed 's/^[.[:space:]-]*//')
+    [ -n "$_dl_name" ] || _dl_name="episode"
     case $1 in
         *m3u8*)
             if command -v "yt-dlp" >/dev/null; then
-                yt-dlp --referer "${m3u8_refr:-${refr_flag#--referrer=}}" ${provider_origin:+--add-header "Origin:$provider_origin"} "$1" --no-skip-unavailable-fragments --fragment-retries infinite -N 16 -o "$download_dir/$2.mp4"
+                yt-dlp --referer "${m3u8_refr:-${refr_flag#--referrer=}}" ${provider_origin:+--add-header "Origin:$provider_origin"} --no-skip-unavailable-fragments --fragment-retries infinite -N 16 -o "$download_dir/$_dl_name.mp4" -- "$1"
             else
-                ffmpeg -extension_picky 0 -referer "${m3u8_refr:-${refr_flag#--referrer=}}" ${provider_origin:+-headers "Origin: $provider_origin"} -loglevel error -stats -i "$1" -c copy "$download_dir/$2.mp4"
+                ffmpeg -extension_picky 0 -referer "${m3u8_refr:-${refr_flag#--referrer=}}" ${provider_origin:+-headers "Origin: $provider_origin"} -loglevel error -stats -i "$1" -c copy "$download_dir/$_dl_name.mp4"
             fi
             ;;
         *)
             # shellcheck disable=SC2086
-            aria2c --referer="${refr_flag#--referrer=}" ${provider_origin:+--header="Origin: $provider_origin"} --enable-rpc=false --check-certificate=false --continue $iSH_DownFix --summary-interval=0 -x 16 -s 16 "$1" --dir="$download_dir" -o "$2.mp4" --download-result=hide
+            aria2c --referer="${refr_flag#--referrer=}" ${provider_origin:+--header="Origin: $provider_origin"} --enable-rpc=false --check-certificate=true --continue $iSH_DownFix --summary-interval=0 -x 16 -s 16 "$1" --dir="$download_dir" -o "$_dl_name.mp4" --download-result=hide
             ;;
     esac
 }

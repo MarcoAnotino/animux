@@ -480,3 +480,59 @@ class HistoryFileTests(ShellHarness):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DownloadSecurityTests(ShellHarness):
+    """SEC-24: `animux -d` disabled TLS in aria2c, passed the provider title
+    unfiltered into the output path, and put the URL before `--` in yt-dlp."""
+
+    HOSTILE_TITLE = "../../evil/%(id)s -x Episode 1"
+
+    def download(self, url, tool, title=HOSTILE_TITLE):
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = pathlib.Path(tmp) / "bin"
+            bin_dir.mkdir()
+            names = {"aria2c", "ffmpeg"} | ({"yt-dlp"} if tool == "yt-dlp" else set())
+            for name in names:
+                fake = bin_dir / name
+                fake.write_text(FAKE_PLAYER)
+                fake.chmod(0o755)
+            path = f"{bin_dir}:/usr/bin:/bin"
+            args_file = pathlib.Path(tmp) / "args"
+            download_dir = pathlib.Path(tmp) / "dl"
+            script = (
+                self.functions("download")
+                + f"\ndownload_dir={_sh_quote(str(download_dir))}\n"
+                + "refr_flag='--referrer=https://site.example/'\nprovider_origin=''\niSH_DownFix=''\n"
+                + f"download {_sh_quote(url)} {_sh_quote(title)}\n"
+            )
+            self.run_shell(script, env={"PATH": path, "ARGS_FILE": str(args_file)})
+            return args_file.read_text().splitlines(), str(download_dir)
+
+    def assert_inside(self, output_path, download_dir):
+        self.assertEqual(os.path.dirname(output_path), download_dir, output_path)
+        name = os.path.basename(output_path)
+        self.assertNotIn("%", name)
+        self.assertFalse(name.startswith((".", "-")), name)
+
+    def test_aria2c_verifies_tls_certificates(self):
+        args, _ = self.download("https://cdn.example/v.mp4", "aria2c")
+        self.assertIn("--check-certificate=true", args)
+        self.assertNotIn("--check-certificate=false", args)
+        self.assertNotIn("check-certificate=false", self.source)
+
+    def test_aria2c_output_name_stays_in_download_dir(self):
+        args, download_dir = self.download("https://cdn.example/v.mp4", "aria2c")
+        name = args[args.index("-o") + 1]
+        self.assertNotIn("/", name)
+        self.assert_inside(os.path.join(download_dir, name), download_dir)
+
+    def test_ytdlp_output_stays_in_download_dir_and_url_follows_double_dash(self):
+        url = "https://cdn.example/master.m3u8"
+        args, download_dir = self.download(url, "yt-dlp")
+        self.assertEqual(args[args.index("--") + 1], url)
+        self.assert_inside(args[args.index("-o") + 1], download_dir)
+
+    def test_ffmpeg_output_stays_in_download_dir(self):
+        args, download_dir = self.download("https://cdn.example/master.m3u8", "ffmpeg")
+        self.assert_inside(args[-1], download_dir)

@@ -48,6 +48,7 @@ hostil (ver `THREAT_MODEL.md`).
 | SEC-01 | High | Verificación TLS desactivada en mpv, IINA, flatpak mpv, syncplay y mpv-android | Corregido |
 | SEC-02 | High | Inyección de opciones en el reproductor con datos del proveedor | Corregido |
 | SEC-12 | High | Inyección en `sed` al escribir el historial (lo borra en macOS; ejecución con GNU sed); historial legible por otros usuarios | Corregido |
+| SEC-24 | High | `animux -d`: `aria2c` sin verificar TLS; título del proveedor usado como ruta de archivo | Corregido |
 | SEC-14 | High | No existe build Release: APK depurable, firmado con llave debug, sin R8 | Abierto (requiere decisión) |
 | SEC-03 | Medium | Inyección de opciones en `yt-dlp` y `curl-cffi` (URL sin `--`) | Corregido |
 | SEC-04 | Medium | Lectura de archivos locales vía `file:`, `ftp:` o `data:` en la capa HTTP de los extractores | Corregido |
@@ -207,6 +208,24 @@ hostil (ver `THREAT_MODEL.md`).
 - **Solución aplicada:** se eliminaron las dos funciones.
 - **Prueba:** `test_animeflv_never_reads_browser_cookies`
 - **Severidad:** Medium · **Estado:** Corregido (`ba3395a`)
+
+### SEC-24 — Descargas de escritorio sin TLS y con rutas controladas por el proveedor
+- **Categoría OWASP:** MASVS-NETWORK-1, MASVS-CODE-4
+- **Archivo:** `animux`, función `download` (`animux -d`)
+- **Evidencia:**
+  - `aria2c … --check-certificate=false` descargaba MP4 sin verificar el certificado;
+  - `-o "$download_dir/$2.mp4"` usaba el título del proveedor tal cual: un `../` escribía fuera de la carpeta de descargas y un `%(...)s` se expandía como plantilla de yt-dlp;
+  - la URL iba antes de `--` en yt-dlp.
+
+  Las cuatro pruebas fallaron antes de corregir. Se encontró después de la auditoría inicial, al revisar las descargas.
+- **Impacto:** un atacante en la red podía sustituir el archivo descargado; un proveedor hostil podía escribir un `.mp4` en cualquier carpeta del usuario.
+- **Severidad:** High
+- **Solución aplicada:**
+  - `--check-certificate=true`;
+  - el nombre de archivo se limpia: sin `/`, `\`, `%` ni caracteres de control, y sin `.`, `-` o espacios al inicio;
+  - `--` antes de la URL en yt-dlp.
+- **Prueba:** `DownloadSecurityTests` (4 casos). Con la herramienta real, `aria2c` descarga de `example.com` y rechaza `self-signed.badssl.com`.
+- **Estado:** Corregido
 
 ### SEC-14 — No existe build Release
 - **Categoría OWASP:** MASVS-RESILIENCE, MASVS-CODE-2 / Mobile Top 10 M8 (configuración insegura)
