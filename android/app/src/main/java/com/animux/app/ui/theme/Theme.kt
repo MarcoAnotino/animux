@@ -18,7 +18,7 @@ private val AnimuxColors = darkColorScheme(
     surfaceVariant = Surface,
     onSurfaceVariant = TextMuted,
     outline = Lines,
-    outlineVariant = LinesStrong,
+    outlineVariant = Lines,
     error = Color(0xFFFF6B7A),
 )
 

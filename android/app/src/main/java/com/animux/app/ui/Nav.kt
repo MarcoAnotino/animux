@@ -40,6 +40,10 @@ import com.animux.app.ui.theme.Cyan
 import com.animux.app.ui.theme.Lines
 import com.animux.app.ui.theme.SurfaceBar
 
+/**
+ * Builders Uri.encode each argument once; Navigation Compose decodes path and query
+ * arguments once when the destination reads them. Read `arguments` as given: never decode again.
+ */
 object Routes {
     const val INICIO = "inicio"
     const val BUSCAR = "buscar"
@@ -57,9 +61,6 @@ object Routes {
     ) = "player/${Uri.encode(id)}/${Uri.encode(episode)}?title=${Uri.encode(title)}" +
         "&mode=${Uri.encode(mode.name)}&source=${Uri.encode(source)}&server=${Uri.encode(server)}"
 }
-
-/** Route arguments arrive already URL-decoded by Navigation; Uri.decode keeps the contract explicit and idempotent for ids without '%'. */
-fun String?.routeArg(default: String = ""): String = this?.let(Uri::decode) ?: default
 
 private class Tab(val route: String, val label: String, val icon: DrawScope.(Color) -> Unit)
 
@@ -146,7 +147,7 @@ fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, modifier: Modi
                 navArgument("mode") { type = NavType.StringType; defaultValue = Mode.SUB_ES.name },
             ),
         ) { entry ->
-            Placeholder("episodios ${entry.arguments?.getString("id").routeArg()}")
+            Placeholder("episodios ${entry.arguments?.getString("id").orEmpty()}")
         }
         composable(
             Routes.PLAYER,
@@ -159,7 +160,7 @@ fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, modifier: Modi
                 navArgument("server") { type = NavType.StringType; defaultValue = "auto" },
             ),
         ) { entry ->
-            Placeholder("reproductor ${entry.arguments?.getString("episode").routeArg()}")
+            Placeholder("reproductor ${entry.arguments?.getString("episode").orEmpty()}")
         }
     }
 }
