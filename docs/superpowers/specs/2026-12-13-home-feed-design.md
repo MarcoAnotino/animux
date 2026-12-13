@@ -51,8 +51,8 @@ animux to show what is new without searching first.
   page as fallback. Up to 12 items. Other modes hide the section: the English
   sources have no front-page list we use, and dub es lists are mixed. Item id
   `animeav1:https://animeav1.com/media/<slug>` so the player resolves it as a
-  normal search result would. "nuevo" mark: the first 3 of the list
-  (the page has no reliable timestamps).
+  normal search result would. "nuevo" mark: the page says it came out
+  within the day ("hace N minutos/horas" on AnimeAV1, "Hoy" on JKAnime).
 - **En emisión:** AniList `Page(media: status RELEASING, sort POPULARITY_DESC,
   season current)`, 12 items, with `nextAiringEpisode` → "ep N · <weekday>".
 - **Tendencias:** AniList `sort TRENDING_DESC`, 5 items, tag "en emisión" /
@@ -72,7 +72,7 @@ animux to show what is new without searching first.
 
 - No new domains for data: graphql.anilist.co, animeav1.com and jkanime.net
   are already used. New image host for covers: `s4.anilist.co` (already used
-  by Buscar) and `cdn.animeav1.com`.
+  by Buscar), `cdn.animeav1.com` and `cdn.jkdesa.com` (JKAnime's covers).
 - Every field validated in Python and again in Kotlin: titles stripped of
   markup and cut to 120 chars, episode numbers digits only, slugs
   `[a-z0-9-]{1,120}`, images https only (`isHttpsUrl`), at most 12 items per
