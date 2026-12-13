@@ -469,12 +469,28 @@ class BaseAnimeExtractor:
             "socket_timeout": self.ytdlp_timeout,
             "http_headers": {"Referer": referer or url, "User-Agent": self.user_agent},
         }
-        try:
-            with yt_dlp.YoutubeDL(params) as ydl:
-                return ydl.sanitize_info(ydl.extract_info(url, download=False))
-        except Exception as exc:
-            self._log(f"[{self.site_name}][Aviso] yt-dlp (librería) falló: {exc}")
+        outcome = {}
+
+        def extract():
+            try:
+                with yt_dlp.YoutubeDL(params) as ydl:
+                    outcome["info"] = ydl.sanitize_info(ydl.extract_info(url, download=False))
+            except Exception as exc:
+                outcome["error"] = exc
+
+        # socket_timeout bounds each read, not the whole extraction; bound it
+        # like the binary's process timeout (x2: phones are slower). A late
+        # worker is abandoned as a daemon thread.
+        worker = threading.Thread(target=extract, name="animux-ytdlp", daemon=True)
+        worker.start()
+        worker.join(float(self.ytdlp_timeout) * 2)
+        if worker.is_alive():
+            self._log(f"[{self.site_name}][Aviso] yt-dlp (librería) tardó demasiado.")
             return None
+        if "error" in outcome:
+            self._log(f"[{self.site_name}][Aviso] yt-dlp (librería) falló: {outcome['error']}")
+            return None
+        return outcome.get("info")
 
     def _get_url_via_ytdlp(self, url, referer=None):
         if not shutil.which("yt-dlp"):

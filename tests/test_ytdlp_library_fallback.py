@@ -63,6 +63,36 @@ class YtdlpLibraryFallbackTests(unittest.TestCase):
                 mock.patch.dict(sys.modules, {"yt_dlp": module}):
             self.assertIsNone(self.extractor._get_url_via_ytdlp("https://x/embed"))
 
+    def test_hanging_library_call_is_bounded_by_the_ytdlp_timeout(self):
+        import time
+        module = types.ModuleType("yt_dlp")
+
+        class Hanging:
+            def __init__(self, params):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def extract_info(self, url, download=True):
+                time.sleep(5)
+                return {"url": "https://late/video.mp4", "ext": "mp4"}
+
+            def sanitize_info(self, value):
+                return value
+
+        module.YoutubeDL = Hanging
+        self.extractor.ytdlp_timeout = 0.2
+        started = time.monotonic()
+        with mock.patch("extractors.base.shutil.which", return_value=None), \
+                mock.patch.dict(sys.modules, {"yt_dlp": module}):
+            result = self.extractor._get_url_via_ytdlp("https://x/embed")
+        self.assertIsNone(result)
+        self.assertLess(time.monotonic() - started, 2.0)
+
     def test_without_binary_or_library_returns_none(self):
         with mock.patch("extractors.base.shutil.which", return_value=None), \
                 mock.patch.dict(sys.modules, {"yt_dlp": None}):

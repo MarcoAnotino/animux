@@ -27,8 +27,14 @@ teléfono. Además funciona el doblaje en español, que se agregó a pedido del 
      abajo ("It's dark and scary in here!" / "Seriously? We told her it was a trap.").
    - ANR: 0.
 4. **AniZone en Android: cumplido sin trabajo extra.**
-   - `CHECK anizone ok=true ms=1373–1711`. Su ruta con `urllib` funcionó en el teléfono, así que
-     no hizo falta `curl-cffi`, que no tiene paquete para Android.
+   - `CHECK anizone ok=true ms=1373–1711`, con una URL real (`https://seiryuu.vid-cdn.xyz/…`).
+     Su ruta con `urllib` funcionó en el teléfono, así que no hizo falta `curl-cffi`, que no tiene
+     paquete para Android.
+   - Límite de la prueba: llamó a `AniZoneExtractor` directamente, no por el orquestador ni la
+     fachada. El plan 3 debe probar esa ruta.
+
+**Qué no cubrió la prueba:** la lista de episodios (`episodes()`) no se ejecutó en el teléfono.
+El diseño la incluye en la Fase 0; queda para la primera prueba en dispositivo del plan 3.
 
 ## Hallazgos que cambian el plan 3
 
