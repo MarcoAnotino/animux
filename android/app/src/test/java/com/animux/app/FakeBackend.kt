@@ -1,0 +1,48 @@
+package com.animux.app
+
+import com.animux.app.data.*
+
+/** Test double for [AnimuxBackend]: every call is overridable, unused ones fail loudly as Reply.Err. */
+open class FakeBackend : AnimuxBackend {
+    var searchReply: (String, Mode) -> Reply<List<SearchItem>> = { _, _ -> Reply.Ok(emptyList()) }
+    var detailsReply: (String) -> Reply<Details> = { Reply.Err("sin detalles") }
+    var libraryReply: () -> Reply<List<LibraryEntry>> = { Reply.Ok(emptyList()) }
+    var historyReply: () -> Reply<List<HistoryItem>> = { Reply.Ok(emptyList()) }
+    var searchDelayMs = 0L
+    val searchCalls = mutableListOf<Pair<String, Mode>>()
+
+    private fun <T> unused(): Reply<T> = Reply.Err("unused")
+
+    override suspend fun search(query: String, mode: Mode): Reply<List<SearchItem>> {
+        searchCalls += query to mode
+        if (searchDelayMs > 0) kotlinx.coroutines.delay(searchDelayMs)
+        return searchReply(query, mode)
+    }
+    override suspend fun episodes(id: String, mode: Mode, title: String): Reply<List<String>> = unused()
+    override suspend fun episode(id: String, number: String, mode: Mode, title: String, source: String, server: String): Reply<Stream> = unused()
+    override suspend fun sources(id: String, number: String, mode: Mode, title: String): Reply<List<SourceOption>> = unused()
+    override suspend fun servers(id: String, number: String, mode: Mode, title: String, source: String): Reply<List<ServerOption>> = unused()
+    override suspend fun details(title: String): Reply<Details> = detailsReply(title)
+    override suspend fun subtitle(url: String, referer: String, origin: String): Reply<SubtitleFile> = unused()
+    override suspend fun proxyStart(url: String, referer: String, origin: String): Reply<String> = unused()
+    override suspend fun proxyStop(): Reply<Unit> = unused()
+    override suspend fun library(view: String) = libraryReply()
+    override suspend fun libraryUpsert(id: String, title: String, mode: Mode, total: Int?): Reply<LibraryEntry> = unused()
+    override suspend fun libraryStatus(id: String, status: String): Reply<LibraryEntry> = unused()
+    override suspend fun libraryFavorite(id: String, favorite: Boolean): Reply<LibraryEntry> = unused()
+    override suspend fun libraryRemove(id: String): Reply<Unit> = unused()
+    override suspend fun progress(id: String, title: String, mode: Mode, episode: String, positionS: Double, durationS: Double, total: Int?): Reply<ProgressResult> = unused()
+    override suspend fun history(limit: Int) = historyReply()
+}
+
+fun entry(
+    id: String, title: String = id, resume: Resume? = null, last: String? = null,
+    watched: List<String> = emptyList(), total: Int? = 12,
+) = LibraryEntry(
+    id = id, title = title, status = "watching", language = "es", mode = "sub",
+    watchedEpisodes = watched, lastEpisode = last, totalEpisodes = total, favorite = false,
+    resume = resume, progress = emptyMap(),
+)
+
+fun historyItem(id: String, title: String = id, episode: String = "1") =
+    HistoryItem(id, title, episode, "sub", "es")

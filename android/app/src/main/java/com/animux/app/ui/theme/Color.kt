@@ -14,3 +14,10 @@ val Accent = Color(0xFFFF87FF)
 val Cyan = Color(0xFF5FD7FF)
 val Green = Color(0xFF87FFAF)
 val Yellow = Color(0xFFFFD75F)
+
+// Surface tints used by the mockups' list rows and cover placeholders.
+val SelectedRow = Color(0xFF2A1F2D)
+val CoverPlaceholder = Color(0xFF241C2B)
+val TextDim = Color(0xFFB3ABC0)
+val RowDivider = Color(0xFF262230)
+val OnAccent = Color(0xFF1A0F1C)

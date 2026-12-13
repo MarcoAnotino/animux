@@ -37,7 +37,16 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
 import com.animux.app.data.AnimuxBackend
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.animux.app.data.Mode
+import com.animux.app.data.Settings
+import com.animux.app.ui.home.HomeScreen
+import com.animux.app.ui.home.HomeViewModel
+import com.animux.app.ui.search.SearchScreen
+import com.animux.app.ui.search.SearchViewModel
+import kotlinx.coroutines.Dispatchers
 import com.animux.app.ui.theme.Cyan
 import com.animux.app.ui.theme.Lines
 import com.animux.app.ui.theme.SurfaceBar
@@ -114,13 +123,7 @@ fun BottomBar(nav: NavHostController) {
                 val color = if (tab.route == selected) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant
                 Column(
-                    Modifier.weight(1f).fillMaxSize().clickable {
-                        nav.navigate(tab.route) {
-                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    Modifier.weight(1f).fillMaxSize().clickable { nav.navigateTab(tab.route) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 ) {
@@ -134,11 +137,33 @@ fun BottomBar(nav: NavHostController) {
     }
 }
 
+fun NavHostController.navigateTab(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
 @Composable
-fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, modifier: Modifier = Modifier) {
+fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, settings: Settings, modifier: Modifier = Modifier) {
     NavHost(nav, startDestination = Routes.INICIO, modifier = modifier) {
-        composable(Routes.INICIO) { Placeholder("inicio") }
-        composable(Routes.BUSCAR) { Placeholder("buscar") }
+        composable(Routes.INICIO) {
+            val vm: HomeViewModel = viewModel(factory = viewModelFactory {
+                initializer { HomeViewModel(backend, settings, Dispatchers.Main.immediate) }
+            })
+            HomeScreen(
+                vm,
+                onSearch = { nav.navigateTab(Routes.BUSCAR) },
+                onOpen = { id, title, mode -> nav.navigate(Routes.episodes(id, title, mode)) },
+            )
+        }
+        composable(Routes.BUSCAR) {
+            val vm: SearchViewModel = viewModel(factory = viewModelFactory {
+                initializer { SearchViewModel(backend, settings, Dispatchers.Main.immediate) }
+            })
+            SearchScreen(vm, onOpen = { id, title, mode -> nav.navigate(Routes.episodes(id, title, mode)) })
+        }
         composable(Routes.BIBLIOTECA) { Placeholder("biblioteca") }
         composable(Routes.AJUSTES) { Placeholder("ajustes") }
         detailDestinations(
