@@ -230,8 +230,16 @@ class TestAniDBExtractor(unittest.TestCase):
 
 
 class TestAniDBOrchestration(unittest.TestCase):
-    def test_english_skips_retired_anidb_then_anizone_then_gogo(self):
+    def test_english_skips_retired_anidb_then_miruro_anizone_gogo(self):
         calls = []
+
+        class FakeMiruro:
+            site_name = 'miruro'
+            supports_dub = True
+            _VALID_URL = r'$^'
+            def search(self, title, dub=False):
+                calls.append('miruro')
+                return []
 
         class FakeAniDB:
             site_name = 'anidb'
@@ -260,10 +268,10 @@ class TestAniDBOrchestration(unittest.TestCase):
                     'total_episodes': 1, 'extractor': 'gogoanime'
                 }]
 
-        results = AnimeExtractor((FakeGogo, FakeAniDB, FakeAniZone)).search(
+        results = AnimeExtractor((FakeGogo, FakeAniDB, FakeAniZone, FakeMiruro)).search(
             'Solo Leveling', lang='en'
         )
-        self.assertEqual(calls, ['anizone', 'gogoanime'])
+        self.assertEqual(calls, ['miruro', 'anizone', 'gogoanime'])
         self.assertEqual(results[0]['extractor'], 'gogoanime')
 
 

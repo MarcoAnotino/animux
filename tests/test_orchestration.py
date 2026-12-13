@@ -47,7 +47,7 @@ class TestSourceIds(unittest.TestCase):
             set(SUPPORTED_SOURCES),
             {
                 "jkanime", "animeflv", "animeav1", "tioanime",
-                "animefenix", "monoschino", "gogoanime", "anidb", "anizone",
+                "animefenix", "monoschino", "gogoanime", "anidb", "anizone", "miruro",
             },
         )
         for source in SUPPORTED_SOURCES:
@@ -89,17 +89,23 @@ class TestLanguageFallback(unittest.TestCase):
         self.assertEqual(calls, ["monoschino-search", "animeflv-search"])
         self.assertEqual(results[0]["extractor"], "animeflv")
 
-    def test_english_skips_retired_anidb_and_prefers_anizone_then_gogoanime(self):
+    def test_english_order_is_miruro_anizone_gogoanime(self):
+        from extractors import SOURCE_ORDER
+        self.assertEqual(SOURCE_ORDER[("en", False)], ("miruro", "anizone", "gogoanime"))
+        self.assertEqual(SOURCE_ORDER[("en", True)], ("miruro", "anizone", "gogoanime"))
+
+    def test_english_skips_retired_anidb_and_prefers_miruro_anizone_then_gogoanime(self):
         # anidb.app shut down in 2026 and now redirects to an app landing page.
         calls = []
         classes = (
+            fake_source("miruro", calls, results=False, supports_dub=True),
             fake_source("jkanime", calls, results=True),
             fake_source("gogoanime", calls, results=True, supports_dub=True),
             fake_source("anidb", calls, results=False, supports_dub=True),
             fake_source("anizone", calls, results=False, supports_dub=True),
         )
         results = AnimeExtractor(classes).search("Solo Leveling", lang="en")
-        self.assertEqual(calls, ["anizone-search", "gogoanime-search"])
+        self.assertEqual(calls, ["miruro-search", "anizone-search", "gogoanime-search"])
         self.assertEqual(results[0]["extractor"], "gogoanime")
 
     def test_saved_anidb_ids_fall_back_by_title_without_calling_anidb(self):

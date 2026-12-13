@@ -34,6 +34,7 @@ SUPPORTED_SOURCES = (
     "gogoanime",
     "anidb",
     "anizone",
+    "miruro",
 )
 
 

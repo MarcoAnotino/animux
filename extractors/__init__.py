@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from .animeav1 import AnimeAV1Extractor
 from .anidb import AniDBExtractor
 from .anizone import AniZoneExtractor
+from .miruro import MiruroExtractor
 from .animefenix import AnimeFenixExtractor
 from .animeflv import AnimeFLVExtractor
 from .base import SUPPORTED_SOURCES, _split_source_id
@@ -32,8 +33,8 @@ SOURCE_ORDER = {
         "jkanime", "animeflv", "animefenix", "tioanime", "animeav1"
     ),
     ("es", True): ("monoschino", "animeflv", "animeav1"),
-    ("en", False): ("anizone", "gogoanime"),
-    ("en", True): ("anizone", "gogoanime"),
+    ("en", False): ("miruro", "anizone", "gogoanime"),
+    ("en", True): ("miruro", "anizone", "gogoanime"),
 }
 
 # Sources whose site has shut down.  Saved IDs from them (history, library)
@@ -58,6 +59,7 @@ SOURCE_LABELS = {
     "gogoanime": "Gogoanime",
     "anidb": "AniDB",
     "anizone": "AniZone",
+    "miruro": "Miruro",
 }
 
 
@@ -109,6 +111,7 @@ EXTRACTOR_CLASSES = (
     MonoschinoExtractor,
     AniDBExtractor,
     AniZoneExtractor,
+    MiruroExtractor,
     GogoanimeExtractor,
 )
 
@@ -1054,6 +1057,7 @@ __all__ = [
     "MonoschinoExtractor",
     "AniDBExtractor",
     "AniZoneExtractor",
+    "MiruroExtractor",
     "GogoanimeExtractor",
     "EXTRACTOR_CLASSES",
     "SOURCE_ORDER",
