@@ -49,7 +49,7 @@ hostil (ver `THREAT_MODEL.md`).
 | SEC-02 | High | Inyección de opciones en el reproductor con datos del proveedor | Corregido |
 | SEC-12 | High | Inyección en `sed` al escribir el historial (lo borra en macOS; ejecución con GNU sed); historial legible por otros usuarios | Corregido |
 | SEC-24 | High | `animux -d`: `aria2c` sin verificar TLS; título del proveedor usado como ruta de archivo | Corregido |
-| SEC-14 | High | No existe build Release: APK depurable, firmado con llave debug, sin R8 | Abierto (requiere decisión) |
+| SEC-14 | High | No existe build Release: APK depurable, firmado con llave debug, sin R8 | Corregido (falta probar en release los cuatro modos) |
 | SEC-03 | Medium | Inyección de opciones en `yt-dlp` y `curl-cffi` (URL sin `--`) | Corregido |
 | SEC-04 | Medium | Lectura de archivos locales vía `file:`, `ftp:` o `data:` en la capa HTTP de los extractores | Corregido |
 | SEC-05 | Medium | Proxy HLS: lectura de archivos locales, SSRF a la red interna, memoria sin límite, rutas predecibles | Corregido |
@@ -65,6 +65,7 @@ hostil (ver `THREAT_MODEL.md`).
 | SEC-17 | Low | El opener de Python sigue redirecciones de https a http | Abierto |
 | SEC-18 | Low | `ep_no` interpolado en expresiones `sed` | Abierto |
 | SEC-19 | Low | Bloques `except: pass` en rutas de respaldo de red | Abierto |
+| SEC-25 | Informational | Descargas sin conexión y respaldo de biblioteca: nueva superficie revisada | Controlado (verificación en el teléfono pendiente) |
 | SEC-20 | Informational | Llave de cliente de mkissa en el script | Aceptado (no es un secreto del usuario) |
 | SEC-21 | Informational | La salida de `ani-skip` se pasa sin comillas a mpv a propósito | Aceptado |
 | SEC-22 | Informational | La caché de subtítulos en Android nunca se poda | Aceptado (Android gestiona `cacheDir`) |
@@ -234,7 +235,37 @@ hostil (ver `THREAT_MODEL.md`).
 - **Impacto:** quien tenga acceso USB al teléfono desbloqueado puede usar `run-as` para leer los archivos privados de la app y adjuntar un depurador. Sin R8, el APK es más fácil de analizar.
 - **Severidad:** High, porque bloquea el Security Gate para una versión "de producción". Para el uso actual (personal, por sideload) el riesgo práctico es bajo.
 - **Recomendación:** build Release firmado con una llave propia guardada fuera del repositorio (Keystore del sistema o gestor de secretos), con `isMinifyEnabled = true`, reglas de R8 para Chaquopy y Media3, y `isDebuggable = false`.
-- **Estado:** Abierto, requiere decidir dónde vive la llave (plan R-01)
+- **Estado:** Corregido el 2026-12-13 (rama `feat/offline-downloads`, commit `ff9b5bc`).
+  - `buildTypes.release`: `isMinifyEnabled`, `isShrinkResources`, `isDebuggable = false`; reglas de R8 para `com.chaquo.python.**`.
+  - Llave PKCS12 RSA 4096 en `~/.android/animux-release.jks`, fuera del repositorio; la contraseña vive en el llavero de macOS (servicio `animux-release-keystore`) y `android/scripts/build-release.sh` la pasa por variables de entorno. `*.jks` y `*.keystore` están en `.gitignore`.
+  - Sin las variables, `preReleaseBuild` falla ("release signing not configured"): no se puede generar un release sin firmar ni con la llave debug.
+  - El build de depuración usa otro paquete (`com.animux.app.dev`), así que ya no se instala encima del release.
+- **Evidencia:**
+  - `apksigner verify --print-certs`: `CN=animux`, SHA-256 del certificado `021fce7a…2720`.
+  - `aapt dump badging` no muestra `application-debuggable`; `run-as com.animux.app` responde "package not debuggable".
+  - Migración en el teléfono: biblioteca exportada, debug desinstalado (con aprobación), release 0.2.0 instalado, biblioteca importada ("importado: 2 series · 4 en historial").
+  - Reproducción con R8: el release reprodujo un episodio en el teléfono (pista de audio `CONTENT_TYPE_MOVIE` activa, `KEEP_SCREEN_ON`). ❔ Falta confirmar los cuatro modos (sub es, sub en, dub es, dub en).
+
+### SEC-25 — Descargas sin conexión y respaldo de biblioteca (revisión de nueva superficie)
+- **Categoría OWASP:** MASVS-STORAGE-1/2, MASVS-PLATFORM-1, MASVS-PRIVACY-1, MASVS-NETWORK-1
+- **Qué se agregó (Android 0.2.0):**
+  - descargar un episodio, la serie completa o solo los no vistos, y verlos sin conexión;
+  - exportar e importar la biblioteca con el selector de archivos del sistema (SAF).
+- **Amenazas consideradas y controles:**
+  - **URL de descarga maliciosa:** la URL sale de `episode()`, que ya valida esquema y host (SEC-07). Además `DownloadWorker` rechaza todo lo que no sea `https` ("URL de descarga no segura") y las fuentes de solo Web Player. Media3 descarga sin redirecciones entre protocolos.
+  - **Agotamiento del almacenamiento:** se exige 1 GB libre antes de empezar cada episodio; tope de 3 GB por episodio (la descarga se cancela y se borra); cola de máximo 300 episodios; una descarga a la vez; 720p por defecto.
+  - **Acceso de otras apps a los videos:** todo vive en almacenamiento privado (`noBackupFilesDir/downloads`), fuera de la galería y de los respaldos. No se usa almacenamiento compartido ni se pide permiso de archivos. Los subtítulos copiados usan nombres `sha256(id)`, nunca el título del proveedor.
+  - **Privacidad en la pantalla de bloqueo:** la notificación es `VISIBILITY_PRIVATE` con versión pública "animux · descargando", sin título del anime.
+  - **Componentes nuevos:** `DownloadsService` con `exported=false` y tipo `dataSync`; la acción "cancelar" usa un `PendingIntent` explícito e inmutable.
+  - **URLs firmadas que caducan:** cada episodio se resuelve justo antes de descargarlo. Con 403, 404 o 410 se resuelve de nuevo una vez y luego se marca como fallido, sin reintentos infinitos.
+  - **Datos móviles:** solo Wi-Fi por defecto; el usuario puede cambiarlo en Ajustes.
+  - **Respaldo:** el archivo lo elige el usuario por SAF, sin permiso de almacenamiento. La importación valida tamaño (5 MB, antes de entrar a Python), formato `animux-backup`, versión 1 y tipos. Escribe de forma atómica y restaura la biblioteca si falla el historial; pide confirmación "sí / no" antes de reemplazar.
+- **Permisos nuevos:**
+  - `FOREGROUND_SERVICE` y `FOREGROUND_SERVICE_DATA_SYNC`: Android exige un servicio en primer plano para que una descarga larga siga con la pantalla apagada.
+  - `POST_NOTIFICATIONS`: muestra el progreso y el botón "cancelar". Se pide una sola vez, al poner algo en cola; si se niega, la descarga sigue igual.
+  - `ACCESS_NETWORK_STATE`: ya venía de Media3; ahora se declara explícitamente. Distingue Wi-Fi de datos móviles y redacta "sin conexión y sin descarga".
+- **Pruebas:** `DownloadKeyTest`, `DownloadQueueTest`, `DownloadRulesTest`, `DownloadMetaTest`, `DownloadWorkerTest` (incluye URL http, Web Player, 403 y poco espacio), pruebas de descarga en `PlayerViewModelTest`, `EpisodesDownloadsTest`, `LibraryDownloadsTest`, `SettingsViewModelTest` y `BackupTests` (Python).
+- **Estado:** Controlado. ❔ Falta verificar en el teléfono: modo avión, la notificación en la pantalla de bloqueo y la cancelación a mitad de una descarga (Task 7 del plan de descargas).
 
 ### SEC-15 — Dependencias de escritorio sin fijar y vulnerables en el equipo
 - **Categoría OWASP:** MASVS-CODE-3 / Mobile Top 10 M2 (cadena de suministro)

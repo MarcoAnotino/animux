@@ -16,6 +16,7 @@
 ### P1 — Antes de considerar una versión "de producción"
 
 #### R-01 · Build Release firmado (SEC-14, High)
+- **Estado (2026-12-13):** hecho (commit `ff9b5bc`). Falta solo la prueba de los cuatro modos en release.
 - **Qué:**
   - `buildTypes.release` con `isMinifyEnabled = true`, `isShrinkResources = true` y reglas de R8 para Chaquopy (`com.chaquo.python.**`) y Media3;
   - `signingConfig` que lea la llave de fuera del repositorio: `~/.gradle/gradle.properties` con la ruta del keystore y las contraseñas en el llavero de macOS, nunca en el repo.

@@ -26,6 +26,9 @@ No hay backend propio, cuentas, pagos ni telemetría.
 | Red local del usuario | Router, impresoras, servicios en `localhost` | Media |
 | Cookies del navegador del usuario | Safari y Chrome | Alta (ya no se leen, SEC-13) |
 | Recursos del dispositivo (memoria, batería, almacenamiento) | Procesos de la app y del proxy | Media |
+| Episodios descargados y su lista | Android: `noBackupFilesDir/downloads/{media,subs}`, `filesDir/downloads/queue.json` | Personal: revelan qué ve el usuario; ocupan gigas |
+| Archivo de respaldo de la biblioteca | Donde el usuario lo guarde (SAF) | Personal; fuera del control de la app una vez exportado |
+| Llave de firma release | Mac: `~/.android/animux-release.jks` y el llavero | Alta: quien la tenga puede publicar actualizaciones de animux |
 
 ## 3. Superficie de ataque
 
@@ -41,7 +44,9 @@ No hay backend propio, cuentas, pagos ni telemetría.
    - una única Activity exportada (LAUNCHER), sin deep links, sin WebView;
    - permiso INTERNET;
    - tráfico en claro solo hacia `127.0.0.1`;
-   - build debug instalado (SEC-14).
+   - build release firmado y no depurable (SEC-14 corregido);
+   - servicio de descargas no exportado (`dataSync`) y su notificación;
+   - selector de archivos del sistema para exportar e importar la biblioteca.
 10. **Cadena de suministro:** PyPI (yt-dlp vía Chaquopy y entorno de escritorio), Maven/Google (Gradle), el instalador `install.sh` y GitHub Actions.
 
 ## 4. Fronteras de confianza
@@ -84,7 +89,12 @@ No hay backend propio, cuentas, pagos ni telemetría.
    - Android: Python descarga solo por https, con límite de 5 MB y nombre hasheado en `cacheDir`; ExoPlayer los lee como `file://`, un archivo creado por la app.
    - Escritorio: mpv los descarga con `--sub-file` y TLS verificado.
 6. **Progreso:** al 90 % el episodio se marca como visto. Se escribe `library.json` (escritura atómica, 0600) y el historial (escritura atómica, 0600).
-7. **Metadatos:** la consulta va a AniList por HTTPS. Vuelve la portada (solo https en Android) y la sinopsis, con el HTML quitado y un máximo de 600 caracteres.
+7. **Descarga (Android):**
+   - el usuario pone episodios en cola; justo antes de cada uno, `episode()` lo resuelve (URL validada) y Kotlin exige https;
+   - Media3 descarga del CDN con Referer y Origin a un caché privado, con los topes de espacio y tamaño de SEC-25; el subtítulo se copia con nombre hasheado;
+   - sin red, ExoPlayer lee solo de ese caché (sin escribir) y el progreso se guarda igual que en línea.
+8. **Respaldo:** Python serializa `library.json` e `history.json`; Kotlin escribe el texto en el documento que eligió el usuario. Al importar, Kotlin limita a 5 MB, Python valida formato y tipos, y escribe de forma atómica tras la confirmación del usuario.
+9. **Metadatos:** la consulta va a AniList por HTTPS. Vuelve la portada (solo https en Android) y la sinopsis, con el HTML quitado y un máximo de 600 caracteres.
 
 ## 6. Amenazas (STRIDE)
 
@@ -156,7 +166,10 @@ No hay monitoreo remoto. No se agrega porque contradiría la recolección mínim
 
 | Riesgo | Por qué queda | Tratamiento |
 |---|---|---|
-| Build debug en el teléfono (SEC-14) | Falta decidir dónde guardar la llave de firma | R-01 |
+| Reproducción release con R8 en los cuatro modos (SEC-14) | Un modo verificado en el teléfono; faltan los otros tres | Prueba manual pendiente |
+| Pérdida de la llave release | Si se pierde, las próximas versiones exigen desinstalar (y exportar la biblioteca antes) | Respaldar `~/.android/animux-release.jks` y su entrada del llavero |
+| Archivo de respaldo exportado | Queda donde el usuario lo guarde, sin cifrar | Aceptado: el usuario decide el destino; el contenido es solo su biblioteca |
+| Descargas: verificación en el teléfono (SEC-25) | Modo avión, pantalla de bloqueo y cancelación pendientes | Task 7 del plan de descargas |
 | Dependencias de escritorio con avisos (SEC-15) | Python 3.13 y 3.12 ya actualizados; falta el yt-dlp de Homebrew y fijar versiones mínimas | R-02 |
 | Integridad del instalador y de pip (SEC-16) | Requiere releases con checksums | R-03, R-04 |
 | Nombres DNS que resuelven a IPs privadas (T19) | Comprobarlo exige resolver y fijar la IP (el TOCTOU no se elimina con urllib) | Aceptado: el valor es bajo y el ataque requiere un proveedor malicioso |

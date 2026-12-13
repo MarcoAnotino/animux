@@ -71,12 +71,14 @@ Las referencias apuntan a los hallazgos de `SECURITY_AUDIT.md` (SEC-xx), a las t
 |---|---|---|
 | Secretos en Keystore | ➖ | La app no maneja secretos |
 | Sin credenciales en texto plano | ✅ | No hay credenciales |
-| Sandbox de la app | ✅ | `filesDir`, `cacheDir`; nada en almacenamiento externo |
+| Sandbox de la app | ✅ | `filesDir`, `cacheDir`, `noBackupFilesDir/downloads` (videos descargados); nada en almacenamiento externo (SEC-25) |
 | Archivos temporales protegidos | ✅ | `mkstemp`, `mktemp` y `umask 077`; escrituras atómicas |
 | Path traversal | ✅ | Nombres de subtítulos hasheados; las claves de biblioteca no se usan como rutas |
 | Exclusión de respaldos | ✅ | `allowBackup=false` + `data_extraction_rules.xml` (SEC-10) |
 | Retención de datos | 🟡 | El historial no se poda (minor diferido de v1) |
 | Límites de caché | 🟡 | Caché de Coil y `cacheDir` gestionados por el sistema; subtítulos sin poda (SEC-22) |
+| Límites de descargas | ✅ | 1 GB libre mínimo, 3 GB por episodio, 300 en cola, una a la vez (`DownloadRulesTest`, `DownloadWorkerTest`); "borrar todas las descargas" en Ajustes |
+| Respaldo de biblioteca | ✅ | SAF sin permiso de almacenamiento; validación de tamaño, formato y tipos; escritura atómica (`BackupTests`, `SettingsViewModelTest`) |
 | Historial protegido | ✅ | 0600/0700 en el escritorio (SEC-12); sandbox sin backup en Android |
 | Sin criptografía propia | ✅ | AES-GCM de `cryptography`; SHA-1 solo para nombres de archivo (`usedforsecurity=False`) |
 
@@ -112,14 +114,15 @@ Las referencias apuntan a los hallazgos de `SECURITY_AUDIT.md` (SEC-xx), a las t
 
 | Control | Estado | Evidencia |
 |---|---|---|
-| Permisos mínimos | ✅ | Solo `INTERNET` |
+| Permisos mínimos | ✅ | `INTERNET`, `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` y `POST_NOTIFICATIONS`, cada uno justificado en SEC-25; sin permisos de almacenamiento ni de ubicación |
 | Network Security Config | ✅ | Cleartext solo hacia `127.0.0.1`; trust anchors del sistema por defecto |
-| Componentes exportados | ✅ | Solo `MainActivity` (LAUNCHER); sin services, receivers ni providers |
+| Componentes exportados | ✅ | `MainActivity` (LAUNCHER) y `androidx.profileinstaller.ProfileInstallReceiver`, protegido con `android.permission.DUMP` (solo sistema y `adb shell`). `DownloadsService` y `InitializationProvider` con `exported=false` (`aapt dump xmltree` del release 0.2.0) |
 | Intents y deep links | ✅ | No hay deep links; no se leen extras del intent |
 | Respaldos | ✅ | SEC-10 |
-| Depuración | ❌ | El APK instalado es debuggable (SEC-14) |
-| Firma | ❌ | Llave de depuración (SEC-14) |
-| Release con R8 | ❌ | No configurado (SEC-14) |
+| Depuración | ✅ | Release 0.2.0 no depurable: `run-as` responde "package not debuggable" (SEC-14) |
+| Firma | ✅ | Llave propia `CN=animux`, guardada fuera del repositorio con la contraseña en el llavero (SEC-14) |
+| Release con R8 | 🟡 | R8 y shrink de recursos activos; el release reproduce en el teléfono. ❔ Faltan los cuatro modos |
+| Servicio en primer plano | ✅ | `dataSync`, notificación privada en la pantalla de bloqueo, `onTimeout` de Android 15, `START_NOT_STICKY`. ❔ Pantalla de bloqueo sin verificar en el teléfono |
 | Anti-tampering y root | ➖ | App personal por sideload; no se justifica por el modelo de amenazas |
 
 ## 10. Privacidad
@@ -158,8 +161,8 @@ Las referencias apuntan a los hallazgos de `SECURITY_AUDIT.md` (SEC-xx), a las t
 
 | Control | Estado | Evidencia |
 |---|---|---|
-| Separación de ambientes | ❌ | Solo debug (R-01) |
-| Llaves de firma protegidas | ❔ | No existe llave release (R-01) |
+| Separación de ambientes | ✅ | Release `com.animux.app` y debug `com.animux.app.dev` ("animux dev"), instalables a la vez |
+| Llaves de firma protegidas | ✅ | Keystore PKCS12 en `~/.android`, contraseña en el llavero de macOS, `*.jks` ignorado por git; el build release falla sin las variables |
 | CI/CD segura | 🟡 | CI sin secretos; acciones fijadas por etiqueta y no por SHA; sin SAST ni escaneo de secretos (R-05) |
 | Actualizaciones por canal autorizado | 🟡 | `install.sh` por HTTPS sin checksum (R-03) |
 | Sin código remoto ejecutable | ✅ | No se descarga ni ejecuta código en runtime; yt-dlp va empaquetado en el APK |
@@ -199,8 +202,8 @@ Las referencias apuntan a los hallazgos de `SECURITY_AUDIT.md` (SEC-xx), a las t
 
 | Estado | Controles |
 |---|---|
-| ✅ Cumple | 70 |
-| 🟡 Cumple parcialmente | 26 |
-| ❌ No cumple | 6 |
+| ✅ Cumple | 77 |
+| 🟡 Cumple parcialmente | 27 |
+| ❌ No cumple | 2 |
 | ➖ No aplica | 11 |
-| ❔ No verificado | 3 (más 3 filas ✅/🟡 con una parte sin verificar, marcada con ❔ en su evidencia) |
+| ❔ No verificado | 2 (más 5 filas ✅/🟡 con una parte sin verificar, marcada con ❔ en su evidencia) |

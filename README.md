@@ -661,11 +661,37 @@ On macOS, if Gradle cannot find Java, point it to Android Studio's runtime:
 JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew :app:assembleDebug
 ```
 
-Install on the connected phone:
+Install on the connected phone. The debug build is a separate app (`com.animux.app.dev`, shown as "animux dev"), so it installs next to the release one:
 
 ```sh
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
+
+### Release build
+
+The release build is minified with R8, not debuggable, and signed with your own key. The key lives outside the repository; its password is kept in the macOS Keychain.
+
+```sh
+android/scripts/create-release-key.sh   # once: ~/.android/animux-release.jks + Keychain entry
+android/scripts/build-release.sh        # prints the signed APK path
+adb install -r <printed path>
+```
+
+Without the key's environment variables, Gradle refuses to build a release instead of signing it with the debug key. Keep a backup of the keystore and its Keychain entry. If you lose them, the next version will not install over the current one.
+
+### Offline downloads
+
+Long-press an episode in Episodios to download it, or use "↓ descargar" for the whole series ("todos") or only the episodes you haven't watched ("sin ver"). Downloaded episodes play without a network, from Episodios or from Biblioteca › descargas. Next and previous then move through the downloaded episodes.
+
+- Videos stay inside the app's private storage. They don't appear in the gallery and aren't backed up.
+- Downloads use Wi-Fi only and 720p by default. Ajustes has "descargar con datos móviles" and "descargas en 1080p".
+- Before each episode at least 1 GB must be free. An episode over 3 GB is dropped, and at most 300 episodes can be queued.
+- Ajustes shows the space used and has "borrar todas las descargas".
+- A notification shows progress and has "cancelar". On the lock screen it reads only "animux · descargando".
+
+### Library backup
+
+Ajustes › biblioteca exports your library and watch history to a JSON file you choose, and imports one back after a "sí / no" confirmation. Use it before uninstalling, or to move to another phone.
 
 ---
 
@@ -683,6 +709,9 @@ Provider pages, playlists and URLs are treated as untrusted input. In practice:
 - Watch history (`ani-hsts`) is owner-only (`0600`).
 - The Android app excludes its library and history from cloud backup and
   device transfer, and logs player diagnostics only in debug builds.
+- Android downloads accept only https URLs and stay in app-private storage.
+  They have free-space, size and queue caps, and run in a non-exported
+  foreground service.
 
 The full audit, threat model, control checklist and remediation plan are in
 [`docs/security/`](docs/security/SECURITY_AUDIT.md).
