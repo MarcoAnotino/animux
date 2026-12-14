@@ -19,12 +19,14 @@ from .jkanime import JkanimeExtractor
 from .monoschino import MonoschinoExtractor
 from .tioanime import TioAnimeExtractor
 import os
+import queue
 import sys
+import time
 
 from .streaming import (
     choose_stable_quality,
     choose_stable_stream,
-    probe_hls_throughput,
+    probe_stream_throughput,
 )
 
 
@@ -51,6 +53,18 @@ RETIRED_SOURCES = frozenset({"anidb"})
 # quality and keep the fastest.
 SUSTAINABLE_SPEED_RATIO = 1.2
 SPEED_FALLBACK_SOURCES = 2
+# One source's servers are resolved and measured at the same time (2026-12): the first one to
+# answer is often not the one that downloads fastest. Measured on JKAnime, 13-dic night:
+# its 720p server streamed at 78x while both 1080p servers stalled at 0.5-0.7x.
+MAX_RACED_SERVERS = 4
+SERVER_RACE_SECONDS = 8.0  # to get each server's link
+SERVER_PROBE_SECONDS = 4.5  # then each one gets this long to be measured, even if it came late
+# Once one server is clearly smooth, the others get this long to finish their measurement.
+# A higher-quality server that keeps up is fast too, so it is usually done by then.
+SMOOTH_GRACE_SECONDS = 1.5
+# With a slow stream already in hand, no new source is tried after this long: searching every
+# site (some time out) took 30 s on 13-dic and only found slower ones.
+EPISODE_SEARCH_SECONDS = 15.0
 
 SOURCE_LABELS = {
     "jkanime": "JKanime",
@@ -129,14 +143,14 @@ def _is_web_player_result(result):
 
 
 class _SpeedSelection:
-    """Pick, among resolved sources, one whose CDN keeps up with the stream.
+    """Pick, among resolved streams, the best one whose CDN keeps up with the video.
 
-    accept() returns True when the caller should stop and use best().
+    accept() and consider() return True when the caller should stop and use best().
     """
 
     def __init__(self, probe, enabled=True):
         self._probe = probe
-        self._enabled = enabled
+        self.enabled = enabled
         self._slow = []
         self._final = None
 
@@ -147,42 +161,62 @@ class _SpeedSelection:
             return max(self._slow, key=lambda item: item[0])[1]
         return None
 
-    def accept(self, extractor, result):
-        if not self._enabled:
-            self._final = result
-            return True
-        if _is_web_player_result(result) and self._slow:
-            return False
-        if not _is_hls_result(result):
-            self._final = result
-            return True
-        measured = self._probe(
-            result.get("url", ""),
-            result.get("referer", ""),
-            origin=result.get("origin", ""),
-        )
+    def measure(self, result, timeout=None):
+        """Measure one stream; None for a web player, which cannot be measured."""
+        if _is_web_player_result(result):
+            return None
+        options = {"origin": result.get("origin", ""), "hls": _is_hls_result(result)}
+        if timeout is not None:
+            options["timeout"] = timeout
+        measured = self._probe(result.get("url", ""), result.get("referer", ""), **options)
         ratio = getattr(measured, "ratio", None)
         if ratio is not None:
             result["cdn_bytes_per_second"] = float(
                 getattr(measured, "bytes_per_second", 0.0) or 0.0
             )
             result["cdn_ratio"] = float(ratio)
-        if ratio is None:
-            if self._slow:
-                return False
+        return measured
+
+    def accept(self, extractor, result):
+        if not self.enabled:
             self._final = result
             return True
-        if ratio >= SUSTAINABLE_SPEED_RATIO:
-            self._final = result
+        return self.consider(extractor, [(result, self.measure(result))])
+
+    def consider(self, extractor, measured):
+        """Choose among one source's measured streams, in server order.
+
+        Smooth streams (ratio >= SUSTAINABLE_SPEED_RATIO): the highest bitrate wins, then
+        the fastest. Otherwise the source's fastest slow stream is kept for later, and an
+        unmeasured one is used only while no slow stream is waiting.
+        """
+        native = [item for item in measured if not _is_web_player_result(item[0])]
+        pool = native or measured
+        rated = [
+            (getattr(m, "ratio", None), m, result)
+            for result, m in pool
+            if getattr(m, "ratio", None) is not None
+        ]
+        smooth = [item for item in rated if item[0] >= SUSTAINABLE_SPEED_RATIO]
+        if smooth:
+            self._final = max(
+                smooth, key=lambda item: (item[1].required_bytes_per_second, item[0])
+            )[2]
             return True
-        label = SOURCE_LABELS.get(extractor.site_name, extractor.site_name)
-        print(
-            f"[animux] {label}: el CDN descarga a {ratio:.1f}x del bitrate; "
-            "buscando una fuente más rápida con la misma calidad.",
-            file=sys.stderr,
-        )
-        self._slow.append((ratio, result))
-        return len(self._slow) > SPEED_FALLBACK_SOURCES
+        if rated:
+            ratio, _, result = max(rated, key=lambda item: item[0])
+            label = SOURCE_LABELS.get(extractor.site_name, extractor.site_name)
+            print(
+                f"[animux] {label}: el CDN descarga a {ratio:.1f}x del bitrate; "
+                "buscando una fuente más rápida con la misma calidad.",
+                file=sys.stderr,
+            )
+            self._slow.append((ratio, result))
+            return len(self._slow) > SPEED_FALLBACK_SOURCES
+        if self._slow:
+            return False
+        self._final = pool[0][0]
+        return True
 
 
 class AnimeExtractor:
@@ -200,7 +234,7 @@ class AnimeExtractor:
         self._source_match_cache = {}
         self._session_server_scores = {}
         self._preferred_servers = {}
-        self.stream_probe = probe_hls_throughput
+        self.stream_probe = probe_stream_throughput
 
     @staticmethod
     def _normalized_title(value):
@@ -842,6 +876,7 @@ class AnimeExtractor:
             self.stream_probe,
             enabled=os.environ.get("ANIMUX_SPEED_CHECK", "1") != "0",
         )
+        search_started = time.monotonic()
 
         if source:
             selected = next(
@@ -861,10 +896,9 @@ class AnimeExtractor:
                             quality=quality,
                             preferred_server=preferred_server,
                         )
-                    result = selected.get_episode(
-                        title_or_id, episode, dub=dub
-                    )
-                    if speed.accept(selected, result):
+                    if self._measured_episode(
+                        selected, title_or_id, episode, dub, speed
+                    ):
                         return speed.best()
                 except Exception as exc:
                     self._record_error(selected, "Episodio", exc, errors)
@@ -876,6 +910,11 @@ class AnimeExtractor:
         for extractor in ordered:
             if source and extractor.site_name == source:
                 continue
+            if (
+                speed.best() is not None
+                and time.monotonic() - search_started > EPISODE_SEARCH_SECONDS
+            ):
+                break  # a slow stream now beats a long search for a faster one
             try:
                 selected_match = self._best_episode_match(
                     extractor, fallback_title, episode, dub=dub
@@ -892,10 +931,9 @@ class AnimeExtractor:
                         quality=quality,
                         preferred_server=preferred_server,
                     )
-                result = extractor.get_episode(
-                    matched["id"], episode, dub=dub
-                )
-                if speed.accept(extractor, result):
+                if self._measured_episode(
+                    extractor, matched["id"], episode, dub, speed
+                ):
                     return speed.best()
             except Exception as exc:
                 self._record_error(extractor, "Episodio", exc, errors)
@@ -905,6 +943,79 @@ class AnimeExtractor:
         raise RuntimeError(
             "Ninguna fuente devolvió el episodio. " + "; ".join(errors)
         )
+
+    def _measured_episode(self, extractor, request_id, episode, dub, speed):
+        """Resolve one source; True when `speed` has its final pick.
+
+        With the speed check on and several servers listed, they race (see _race_servers);
+        otherwise the source's own single answer is measured, as before.
+        """
+        candidates = []
+        lister = getattr(extractor, "list_episode_servers", None)
+        if speed.enabled and callable(lister):
+            try:
+                candidates = list(lister(request_id, episode, dub=dub))
+            except NotImplementedError:
+                candidates = []  # this site has no per-server listing: single answer
+            except Exception as exc:
+                self._record_error(extractor, "Servidores", exc)
+                candidates = []
+        if len(candidates) < 2:
+            result = extractor.get_episode(request_id, episode, dub=dub)
+            return speed.accept(extractor, result)
+        measured = self._race_servers(
+            extractor, request_id, episode, dub, candidates[:MAX_RACED_SERVERS], speed
+        )
+        if not measured:
+            raise RuntimeError("ningún servidor devolvió un stream a tiempo")
+        return speed.consider(extractor, measured)
+
+    def _race_servers(self, extractor, request_id, episode, dub, candidates, speed):
+        """Resolve and measure every candidate at once, within SERVER_RACE_SECONDS.
+
+        Each link must arrive within SERVER_RACE_SECONDS; each one that does is measured for
+        SERVER_PROBE_SECONDS. Daemon threads: a server that hangs past the deadline is left behind (each request
+        has its own timeout) and never holds the episode or the program's exit.
+        Returns [(result, measurement)] in server order.
+        """
+        resolve_deadline = time.monotonic() + SERVER_RACE_SECONDS
+        deadline = resolve_deadline + SERVER_PROBE_SECONDS
+        finished = queue.Queue()
+
+        def run(index, candidate):
+            try:
+                result = extractor.resolve_episode_server(
+                    request_id, episode, server_id=candidate.candidate_id, dub=dub
+                )
+                if time.monotonic() > resolve_deadline:
+                    raise RuntimeError("el servidor respondió después del tiempo límite")
+                finished.put((index, result, speed.measure(result, timeout=SERVER_PROBE_SECONDS)))
+            except Exception as exc:
+                finished.put((index, exc, None))
+
+        for index, candidate in enumerate(candidates):
+            threading.Thread(
+                target=run, args=(index, candidate), daemon=True,
+                name="animux-server-race",
+            ).start()
+        measured = []
+        for _ in candidates:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                index, result, measurement = finished.get(timeout=remaining)
+            except queue.Empty:
+                break
+            if isinstance(result, Exception):
+                self._record_error(extractor, "Servidor", result)
+                continue
+            measured.append((index, result, measurement))
+            ratio = getattr(measurement, "ratio", None)
+            if ratio is not None and ratio >= SUSTAINABLE_SPEED_RATIO:
+                deadline = min(deadline, time.monotonic() + SMOOTH_GRACE_SECONDS)
+        measured.sort(key=lambda item: item[0])
+        return [(result, measurement) for _, result, measurement in measured]
 
     def _episode_requests(
         self, title_or_id, dub=False, title=None, lang="es"

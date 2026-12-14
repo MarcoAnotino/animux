@@ -13,6 +13,7 @@ import hashlib
 import html as html_module
 import inspect
 import threading
+import time
 from html.parser import HTMLParser
 from dataclasses import dataclass, replace
 
@@ -363,8 +364,27 @@ class BaseAnimeExtractor:
             )
         return candidates
 
+    # Listing the servers and resolving each one (at the same time, see the orchestrator's
+    # server race) share one read of the episode page.
+    _SERVER_CONTEXT_SECONDS = 120.0
+
+    def _shared_server_context(self, title_or_id, episode, dub=False):
+        lock = self.__dict__.setdefault("_server_context_lock", threading.Lock())
+        key = (str(title_or_id), str(episode), bool(dub))
+        now = time.monotonic()
+        with lock:
+            cache = self.__dict__.setdefault("_server_context_cache", {})
+            cached = cache.get(key)
+            if cached and now - cached[0] < self._SERVER_CONTEXT_SECONDS:
+                return cached[1]
+            context = self._episode_server_context(title_or_id, episode, dub=dub)
+            for old in [k for k, v in cache.items() if now - v[0] >= self._SERVER_CONTEXT_SECONDS]:
+                del cache[old]
+            cache[key] = (now, context)
+            return context
+
     def list_episode_servers(self, title_or_id, episode, dub=False):
-        context = self._episode_server_context(
+        context = self._shared_server_context(
             title_or_id, episode, dub=dub
         )
         return self._server_candidates(
@@ -408,7 +428,7 @@ class BaseAnimeExtractor:
     ):
         if not server_id or server_id == "auto":
             return self.get_episode(title_or_id, episode, dub=dub)
-        context = self._episode_server_context(
+        context = self._shared_server_context(
             title_or_id, episode, dub=dub
         )
         candidates = self._server_candidates(
