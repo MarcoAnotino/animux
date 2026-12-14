@@ -103,7 +103,7 @@ object Json {
                 val episode = o.str("episode")
                 if (title.isEmpty() || !LATEST_ID.matches(id) || !EPISODE.matches(episode)) null
                 else LatestEpisode(id, title, episode, feedImage(o), o.optBoolean("fresh", false))
-            },
+            }.distinctBy { it.id to it.episode },
             airing = root.lenientObjects("airing").mapNotNull { o ->
                 val episode = o.str("next_episode")
                 val day = o.str("next_weekday")
@@ -113,18 +113,18 @@ object Json {
                     else -> "ep $episode"
                 }
                 feedTitle(o).takeIf { it.isNotEmpty() }?.let { FeedTitle(it, feedImage(o), note) }
-            },
+            }.distinctBy { it.title },
             trending = root.lenientObjects("trending").mapNotNull { o ->
                 val status = o.str("status").takeIf { it in TRENDING_STATUS }.orEmpty()
                 feedTitle(o).takeIf { it.isNotEmpty() }?.let { FeedTitle(it, feedImage(o), status) }
-            },
+            }.distinctBy { it.title },
             upcoming = root.lenientObjects("upcoming").mapNotNull { o ->
                 val day = o.str("day").toIntOrNull()
                 val month = o.str("month")
                 val title = feedTitle(o)
                 if (title.isEmpty() || day == null || day !in 1..31 || month !in MONTHS) null
                 else UpcomingTitle(title, feedImage(o), "%02d".format(day), month)
-            },
+            }.distinctBy { it.title },
         )
     }
 
@@ -135,12 +135,23 @@ object Json {
     private val WEEKDAYS = setOf("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
     private val MONTHS = setOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
     private val TRENDING_STATUS = setOf("en emisión", "terminado")
+    private val TAG = Regex("<[^>]*>")
     private val MARKUP = Regex("[<>]")
+    private val SPACES = Regex("""\s+""")
 
+    /** Tags become spaces, stray angle brackets go, whitespace collapses: plain text like Python's clean_title. */
     private fun feedTitle(o: JSONObject): String =
-        o.str("title").replace(MARKUP, "").replace(Regex("""\s+"""), " ").trim().take(FEED_TITLE_MAX)
+        o.str("title").replace(TAG, " ").replace(MARKUP, "").replace(SPACES, " ").trim().take(FEED_TITLE_MAX)
 
-    private fun feedImage(o: JSONObject): String = o.str("image").takeIf(::isHttpsUrl).orEmpty()
+    /** Same cover hosts as Python's `home_feed.COVER_HOSTS`: no tracker or LAN address reaches Coil. */
+    private val COVER_HOSTS = setOf("s4.anilist.co", "cdn.animeav1.com", "cdn.jkdesa.com")
+
+    private fun feedImage(o: JSONObject): String {
+        val url = o.str("image")
+        if (!isHttpsUrl(url)) return ""
+        val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()
+        return if (host in COVER_HOSTS) url else ""
+    }
 
     /** Like [objects], but a non-object entry or a non-array value is skipped instead of failing the reply. */
     private fun JSONObject.lenientObjects(key: String): List<JSONObject> {

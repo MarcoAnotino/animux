@@ -95,7 +95,7 @@ No hay backend propio, cuentas, pagos ni telemetría.
    - sin red, ExoPlayer lee solo de ese caché (sin escribir) y el progreso se guarda igual que en línea.
 8. **Respaldo:** Python serializa `library.json` e `history.json`; Kotlin escribe el texto en el documento que eligió el usuario. Al importar, Kotlin limita a 5 MB, Python valida formato y tipos, y escribe de forma atómica tras la confirmación del usuario.
 9. **Metadatos:** la consulta va a AniList por HTTPS. Vuelve la portada (solo https en Android) y la sinopsis, con el HTML quitado y un máximo de 600 caracteres.
-10. **Listas de Inicio (Android):** Python pide a AniList las secciones en emisión, tendencias y próximos estrenos (sin datos del usuario) y, en sub es, la portada de JKAnime o, si falla, la de AnimeAV1. Valida cada campo (SEC-26), guarda el resultado en `cacheDir` por 30 min y Kotlin lo vuelve a validar antes de mostrarlo. Tocar un episodio lo reproduce por la ruta normal (flujos 2–4); tocar un título lo busca en Buscar.
+10. **Listas de Inicio (Android):** Python pide a AniList las secciones en emisión, tendencias y próximos estrenos (sin datos del usuario; la portada de "continuar" sí envía el título que se está viendo) y, en sub es, la portada de JKAnime o, si falla, la de AnimeAV1. Valida cada campo (SEC-26), guarda el resultado en `cacheDir` por 30 min y Kotlin lo vuelve a validar antes de mostrarlo. Tocar un episodio lo reproduce por la ruta normal (flujos 2–4); tocar un título lo busca en Buscar.
 
 ## 6. Amenazas (STRIDE)
 

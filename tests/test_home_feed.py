@@ -60,6 +60,16 @@ class LatestEpisodesTests(unittest.TestCase):
         card = "<article" + AV1.split("<article")[1]
         self.assertEqual(len(parse_animeav1_latest(card * 3)), 1)
 
+    def test_images_only_from_known_cover_hosts(self):
+        page = AV1.replace("https://cdn.animeav1.com/thumbnails/4468.jpg", "https://192.168.1.1/x.jpg")
+        self.assertEqual(parse_animeav1_latest(page)[0]["image"], "")
+        payload = {"data": {"trending": {"media": [
+            {"title": {"romaji": "A"}, "coverImage": {"large": "https://tracker.example/p.gif"}, "status": "FINISHED"},
+            {"title": {"romaji": "B"}, "coverImage": {"large": "https://s4.anilist.co/file/b.jpg"}, "status": "FINISHED"},
+        ]}}}
+        self.assertEqual([t["image"] for t in parse_anilist_home(payload, 0)["trending"]],
+                         ["", "https://s4.anilist.co/file/b.jpg"])
+
     def test_clean_title_strips_and_cuts(self):
         self.assertEqual(clean_title("  <i>A</i>\n  B "), "A B")
         self.assertEqual(clean_title("Tom &amp; Jerry"), "Tom & Jerry")

@@ -203,4 +203,16 @@ class HomeViewModelTest {
         advanceUntilIdle()
         assertNull(vm.state.value.continueCover)
     }
+
+    @Test fun coverNotFoundIsNotAskedAgainOnEveryVisit() = runTest {
+        val backend = FakeBackend()
+        backend.historyReply = { Reply.Ok(listOf(historyItem("a"))) }
+        backend.libraryReply = { Reply.Ok(listOf(entry("a", resume = Resume("1", 10.0, 100.0)))) }
+        backend.detailsReply = { Reply.Ok(Details("", "", 0)) }
+        val vm = HomeViewModel(backend, FakeSettings(), StandardTestDispatcher(testScheduler))
+        advanceUntilIdle()
+        vm.refresh(); advanceUntilIdle()
+        vm.refresh(); advanceUntilIdle()
+        assertEquals(1, backend.detailsCalls.size)
+    }
 }

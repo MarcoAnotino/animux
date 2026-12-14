@@ -491,7 +491,7 @@ class HomeFeedTests(unittest.TestCase):
         # JKAnime streams HLS fetched in parallel; AnimeAV1's mp4upload gave ~2 Mbps on one connection.
         pages = {"https://animeav1.com/": AV1, "https://jkanime.net/": JK}
         with mock.patch.object(mobile_api, "_post_json", return_value={"data": {}}), \
-                mock.patch.object(mobile_api, "_get_text", side_effect=lambda u: pages[u]) as get:
+                mock.patch.object(mobile_api, "_get_text", side_effect=lambda u, **kw: pages[u]) as get:
             feed = mobile_api._fetch_home("es", False)
         self.assertTrue(feed["latest"][0]["id"].startswith("jkanime:"))
         self.assertEqual([c.args[0] for c in get.call_args_list], ["https://jkanime.net/"])
@@ -499,7 +499,7 @@ class HomeFeedTests(unittest.TestCase):
     def test_fetch_home_falls_back_to_animeav1(self):
         pages = {"https://jkanime.net/": "<html></html>", "https://animeav1.com/": AV1}
         with mock.patch.object(mobile_api, "_post_json", return_value={"data": {}}), \
-                mock.patch.object(mobile_api, "_get_text", side_effect=lambda u: pages[u]):
+                mock.patch.object(mobile_api, "_get_text", side_effect=lambda u, **kw: pages[u]):
             feed = mobile_api._fetch_home("es", False)
         self.assertTrue(feed["latest"][0]["id"].startswith("animeav1:"))
 
@@ -517,3 +517,20 @@ class HomeFeedTests(unittest.TestCase):
             reply = self.call("en", False)
         self.assertTrue(reply["ok"], reply)
         self.assertEqual(reply["trending"][0]["title"], "T")
+
+    def test_fetch_home_skips_the_fallback_page_when_the_budget_is_spent(self):
+        clock = iter([0.0, 19.0, 19.0, 19.0])
+        with mock.patch.object(mobile_api.time, "monotonic", side_effect=lambda: next(clock)), \
+                mock.patch.object(mobile_api, "_post_json", return_value={"data": {}}), \
+                mock.patch.object(mobile_api, "_get_text", return_value="<html></html>") as get:
+            mobile_api._fetch_home("es", False)
+        self.assertEqual([c.args[0] for c in get.call_args_list], ["https://jkanime.net/"])
+
+    def test_fetch_home_gives_each_request_only_the_remaining_budget(self):
+        clock = iter([0.0, 12.0, 12.0, 12.0])
+        with mock.patch.object(mobile_api.time, "monotonic", side_effect=lambda: next(clock)), \
+                mock.patch.object(mobile_api, "_post_json", return_value={"data": {}}) as post, \
+                mock.patch.object(mobile_api, "_get_text", return_value=JK) as get:
+            mobile_api._fetch_home("es", False)
+        self.assertEqual(post.call_args.kwargs["timeout"], 10)
+        self.assertLessEqual(get.call_args.kwargs["timeout"], 8)

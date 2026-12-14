@@ -39,7 +39,9 @@ open class FakeBackend : AnimuxBackend {
     override suspend fun episode(id: String, number: String, mode: Mode, title: String, source: String, server: String): Reply<Stream> { calls += "episode:$number"; return episodeReply(id, number, mode) }
     override suspend fun sources(id: String, number: String, mode: Mode, title: String): Reply<List<SourceOption>> { calls += "sources:$number"; return sourcesReply(number) }
     override suspend fun servers(id: String, number: String, mode: Mode, title: String, source: String): Reply<List<ServerOption>> { calls += "servers:$number:$source"; return serversReply(number, source) }
+    val detailsCalls = mutableListOf<String>()
     override suspend fun details(title: String): Reply<Details> {
+        detailsCalls += title
         if (detailsDelayMs > 0) kotlinx.coroutines.delay(detailsDelayMs)
         return detailsReply(title)
     }

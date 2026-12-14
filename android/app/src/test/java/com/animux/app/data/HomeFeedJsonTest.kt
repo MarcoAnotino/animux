@@ -91,4 +91,31 @@ class HomeFeedJsonTest {
     fun errorReplyIsErr() {
         assertEquals(Reply.Err("x"), Json.homeFeed("""{"ok":false,"error":"x"}"""))
     }
+
+    @Test
+    fun duplicatesAreDroppedSoListKeysStayUnique() {
+        val feed = ok(
+            """{"ok":true,
+            "latest":[${latest("jkanime:https://jkanime.net/a/")},${latest("jkanime:https://jkanime.net/a/")},${latest("jkanime:https://jkanime.net/a/", episode = "12")}],
+            "airing":[{"title":"A","image":"","next_episode":"1","next_weekday":"lun"},{"title":"<b>A</b>","image":"","next_episode":"","next_weekday":""}],
+            "trending":[{"title":"T","image":"","status":"terminado"},{"title":"T ","image":"","status":"terminado"}],
+            "upcoming":[{"title":"U","image":"","day":"01","month":"ene"},{"title":"U","image":"","day":"02","month":"ene"}]}""",
+        )
+        assertEquals(2, feed.latest.size)
+        assertEquals(listOf("A"), feed.airing.map { it.title })
+        assertEquals(1, feed.trending.size)
+        assertEquals(1, feed.upcoming.size)
+    }
+
+    @Test
+    fun imagesOnlyFromTheKnownCoverHosts() {
+        fun image(url: String) = ok("""{"ok":true,"latest":[],"airing":[],"upcoming":[],"trending":[{"title":"T","image":"$url","status":"terminado"}]}""").trending.single().image
+        assertEquals("https://s4.anilist.co/file/c.jpg", image("https://s4.anilist.co/file/c.jpg"))
+        assertEquals("https://cdn.animeav1.com/t/1.jpg", image("https://cdn.animeav1.com/t/1.jpg"))
+        assertEquals("https://cdn.jkdesa.com/a/b.jpg", image("https://cdn.jkdesa.com/a/b.jpg"))
+        assertEquals("", image("https://192.168.1.1/x.jpg"))
+        assertEquals("", image("https://localhost/x.jpg"))
+        assertEquals("", image("https://tracker.example/pixel.gif"))
+        assertEquals("", image("https://s4.anilist.co.evil.test/c.jpg"))
+    }
 }

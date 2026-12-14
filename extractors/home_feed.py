@@ -7,8 +7,13 @@ validated here and anything malformed is dropped instead of raising.
 import html
 import re
 import time
+import urllib.parse
 
 from .safety import is_safe_http_url
+
+# Covers load straight into the app (Coil): only the hosts these lists really use, so a hostile
+# page cannot make the phone fetch a tracker or an address on the user's network.
+COVER_HOSTS = frozenset({"s4.anilist.co", "cdn.animeav1.com", "cdn.jkdesa.com"})
 
 MAX_ITEMS = 12
 MAX_TITLE = 120
@@ -48,7 +53,9 @@ def clean_title(value) -> str:
 
 
 def _image(value) -> str:
-    return value if isinstance(value, str) and is_safe_http_url(value, https_only=True) else ""
+    if not isinstance(value, str) or not is_safe_http_url(value, https_only=True):
+        return ""
+    return value if (urllib.parse.urlsplit(value).hostname or "") in COVER_HOSTS else ""
 
 
 def _latest(page, separator, href, title_re, fresh_re, make_id):

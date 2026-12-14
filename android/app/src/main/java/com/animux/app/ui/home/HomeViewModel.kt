@@ -123,8 +123,10 @@ class HomeViewModel(
         coverTitle = title
         _state.update { it.copy(continueCover = null) }
         coverJob = scope.launch {
-            val cover = (backend.details(title) as? Reply.Ok)?.value?.coverUrl?.ifEmpty { null }
-            if (cover == null) coverTitle = null // retry on the next visit
+            val reply = backend.details(title)
+            // Only a failed request is retried on the next visit; "no cover" is an answer.
+            if (reply is Reply.Err) coverTitle = null
+            val cover = (reply as? Reply.Ok)?.value?.coverUrl?.ifEmpty { null }
             _state.update { it.copy(continueCover = cover) }
         }
     }

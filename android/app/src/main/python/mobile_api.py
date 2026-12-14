@@ -206,13 +206,13 @@ def servers(item_id, number, lang, dub, title, source="auto"):
         return _error(exc)
 
 
-def _post_json(url, payload):
+def _post_json(url, payload, timeout=15):
     request = urllib.request.Request(
         url, data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json", "Accept": "application/json",
                  "User-Agent": _USER_AGENT},
     )
-    with safe_urlopen(request, timeout=15) as response:
+    with safe_urlopen(request, timeout=timeout) as response:
         return json.loads(read_limited(response, 2 * 1024 * 1024).decode("utf-8"))
 
 
@@ -240,6 +240,10 @@ def details(title):
 _HOME_FRESH_S = 1800
 _HOME_STALE_S = 86400
 _HOME_SECTIONS = ("latest", "airing", "trending", "upcoming")
+# The bridge answers one call at a time: a slow network must not hold "seguir viendo" for long.
+_HOME_BUDGET_S = 20
+_HOME_ANILIST_TIMEOUT_S = 10
+_HOME_PAGE_MIN_S = 5
 # JKAnime first: its episodes stream as HLS that the proxy fetches in parallel (8.9 Mbps
 # measured), while AnimeAV1's usually resolve to mp4upload, one slow connection (~2 Mbps).
 _HOME_LATEST_PAGES = (
@@ -248,9 +252,9 @@ _HOME_LATEST_PAGES = (
 )
 
 
-def _get_text(url):
+def _get_text(url, timeout=15):
     request = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
-    with safe_urlopen(request, timeout=15) as response:
+    with safe_urlopen(request, timeout=timeout) as response:
         return read_limited(response, 3 * 1024 * 1024).decode("utf-8", "replace")
 
 
@@ -263,19 +267,23 @@ def _fetch_home(lang, dub):
     """Each part fails alone; raises only when nothing at all could be fetched."""
     feed = {name: [] for name in _HOME_SECTIONS}
     reached = False
+    start = time.monotonic()
     try:
         payload = _post_json(_ANILIST_URL, {
             "query": _home.ANILIST_HOME_QUERY,
             "variables": _home.anilist_variables(date.today()),
-        })
+        }, timeout=_HOME_ANILIST_TIMEOUT_S)
         feed.update(_home.parse_anilist_home(payload, time.time()))
         reached = True
     except Exception as exc:
         print(f"[home] AniList: {type(exc).__name__}")
     if lang == "es" and not dub:
-        for url, parse in _HOME_LATEST_PAGES:
+        for index, (url, parse) in enumerate(_HOME_LATEST_PAGES):
+            remaining = _HOME_BUDGET_S - (time.monotonic() - start)
+            if index > 0 and remaining < _HOME_PAGE_MIN_S:
+                break  # the fallback page only runs while the budget lasts
             try:
-                feed["latest"] = parse(_get_text(url))
+                feed["latest"] = parse(_get_text(url, timeout=max(_HOME_PAGE_MIN_S, min(15, remaining))))
                 reached = True
             except Exception as exc:
                 print(f"[home] latest page: {type(exc).__name__}")

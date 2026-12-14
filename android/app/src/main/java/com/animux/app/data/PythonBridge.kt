@@ -51,8 +51,14 @@ class PythonBridge(context: Context) : AnimuxBackend {
     // Python is not re-entrant friendly with the facade's shared state; one thread keeps calls ordered.
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
 
+    // Inicio's lists and covers only touch the network and the cache dir, never the facade's shared
+    // state (extractor, library, proxy). Their own lane keeps a slow network from holding playback,
+    // search and progress saves behind them.
+    private val metadataDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
+
     private var api: PyObject? = null
 
+    @Synchronized
     private fun module(): PyObject {
         api?.let { return it }
         if (!Python.isStarted()) Python.start(AndroidPlatform(appContext))
@@ -81,7 +87,8 @@ class PythonBridge(context: Context) : AnimuxBackend {
     override suspend fun servers(id: String, number: String, mode: Mode, title: String, source: String) =
         call(Json::servers, "servers", id, number, mode.lang, mode.dub, title, source)
 
-    override suspend fun details(title: String) = call(Json::details, "details", title)
+    override suspend fun details(title: String) =
+        pythonCall(metadataDispatcher, Json::details) { module().callAttr("details", title).toString() }
 
     override suspend fun subtitle(url: String, referer: String, origin: String) =
         call(Json::subtitle, "subtitle", url, referer, origin)
@@ -115,7 +122,8 @@ class PythonBridge(context: Context) : AnimuxBackend {
 
     override suspend fun backupImport(text: String) = call(Json::backupCounts, "backup_import", text)
 
-    override suspend fun homeFeed(mode: Mode) = call(Json::homeFeed, "home_feed", mode.lang, mode.dub)
+    override suspend fun homeFeed(mode: Mode) =
+        pythonCall(metadataDispatcher, Json::homeFeed) { module().callAttr("home_feed", mode.lang, mode.dub).toString() }
 }
 
 /**

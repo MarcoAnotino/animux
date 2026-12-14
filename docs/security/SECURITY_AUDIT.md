@@ -286,12 +286,12 @@ hostil (ver `THREAT_MODEL.md`).
   - **Contenido malicioso de la página o de AniList:** `extractors/home_feed.py` acepta solo slugs `[a-z0-9-]{1,120}`, episodios `\d{1,5}`, títulos sin HTML ni caracteres de control (máximo 120) e imágenes `https`; descarta lo demás y nunca lanza por un dato mal formado. Kotlin (`Json.homeFeed`) vuelve a exigir el id con el prefijo exacto de AnimeAV1 o JKAnime, el episodio numérico, la imagen `https` (`isHttpsUrl`), días y meses de una lista fija, y máximo 12 elementos por sección.
   - **Contenido para adultos:** la consulta de AniList lleva `isAdult: false` en sus tres secciones.
   - **Red y tamaño:** todo pasa por `safe_urlopen` con `read_limited` (3 MB por portada, 2 MB para AniList) y timeout de 15 s.
-  - **Disponibilidad:** cada sección falla sola; sin red se usa una caché de hasta 24 h o se ocultan las secciones. "continuar" e "historial" se cargan antes de las listas, porque el puente de Python atiende una llamada a la vez.
-  - **Privacidad:** las peticiones no llevan datos del usuario (solo la fecha de hoy para próximos estrenos). Los registros solo nombran la clase del error, sin URLs ni títulos.
+  - **Disponibilidad:** cada sección falla sola; sin red se usa una caché de hasta 24 h o se ocultan las secciones. Las listas y la portada de "continuar" van por un carril propio del puente de Python, así que una red lenta no hace esperar a la reproducción, la búsqueda ni el guardado del progreso. Además, armar las listas tiene un tope de unos 20 s (AniList 10 s; la portada de respaldo solo si queda tiempo).
+  - **Privacidad:** las listas no llevan datos del usuario (solo la fecha de hoy para próximos estrenos). La portada de "continuar" sí envía a AniList el título de la serie que el usuario está viendo, sin cuenta ni identificador; se pide una vez por título mientras la app está abierta ("sin portada" no se vuelve a pedir; solo un error de red). Buscar ya enviaba a AniList los títulos de sus vistas previas. Los registros solo nombran la clase del error, sin URLs ni títulos.
   - **Caché:** `home_feed_v2_<idioma>_<sub|dub>.json` en `cacheDir` (privado), escrito de forma atómica; un archivo corrupto o viejo se ignora.
-- **Hosts nuevos solo para imágenes:** `cdn.animeav1.com` y `cdn.jkdesa.com` (Coil, solo https). Los de datos ya estaban en uso.
+- **Imágenes:** solo `https` y solo de `s4.anilist.co`, `cdn.animeav1.com` y `cdn.jkdesa.com` (lista fija en Python, `home_feed.COVER_HOSTS`, y en Kotlin, `Json.feedImage`). Una página hostil no puede hacer que el teléfono pida un rastreador ni una dirección de la red local. Los hosts de datos ya estaban en uso.
 - **Residual:** si un sitio cambia su HTML, la fila de últimos episodios desaparece hasta actualizar el parser; el usuario no ve un error.
-- **Pruebas:** `tests/test_home_feed.py` (10), `HomeFeedTests` en `tests/test_mobile_api.py` (10), `HomeFeedJsonTest` (8), `HomeViewModelTest` (+8), `SearchViewModelTest.presearchRunsOnceAndSkipsBlank`.
+- **Pruebas:** `tests/test_home_feed.py` (11), `HomeFeedTests` en `tests/test_mobile_api.py` (13), `HomeFeedJsonTest` (10), `HomeViewModelTest` (+9), `SearchViewModelTest.presearchRunsOnceAndSkipsBlank`, `IframeVideoRegexTests` (2).
 - **Severidad:** Informational · **Estado:** Controlado
 
 ### SEC-15 — Dependencias de escritorio sin fijar y vulnerables en el equipo
