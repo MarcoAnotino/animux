@@ -568,7 +568,7 @@ class ServerContextReuseTests(unittest.TestCase):
         self.assertEqual(Site.reads, 2)
 
 
-def throttled_hls(seg_size, seg_seconds=1.0, chunk_size=16_384, chunk_delay=0.0):
+def throttled_hls(seg_size, seg_seconds=1.0, chunk_size=16_384, chunk_delay=0.0, playlist_delay=0.0):
     """A local HLS server: 8 segments of seg_size bytes, each seg_seconds long."""
 
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -577,6 +577,7 @@ def throttled_hls(seg_size, seg_seconds=1.0, chunk_size=16_384, chunk_delay=0.0)
         def do_GET(self):
             path = self.path.split("?", 1)[0]
             if path.endswith(".m3u8"):
+                time.sleep(playlist_delay)
                 lines = ["#EXTM3U", f"#EXT-X-TARGETDURATION:{int(seg_seconds)}"]
                 for index in range(8):
                     lines += [f"#EXTINF:{seg_seconds},", f"seg{index}.ts"]
@@ -625,6 +626,18 @@ class ReviewFindingTests(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         return url
+
+    def test_playlist_that_does_not_answer_in_time_counts_as_zero_speed(self):
+        # Seen 13-dic on the phone: nika took up to 8.6 s to answer at all, the probe gave up
+        # on the playlist, and the stream was accepted as "sin medir".
+        url = self.serve(200_000, playlist_delay=1.5)
+        result = probe_hls_throughput(url, timeout=0.5)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.ratio, 0.0)
+
+    def test_refused_playlist_is_still_unmeasured(self):
+        result = probe_hls_throughput("http://127.0.0.1:9/index.m3u8", timeout=0.5)
+        self.assertFalse(result.ok)
 
     def test_probe_stops_when_the_race_is_over(self):
         url = self.serve(2_000_000, chunk_size=4096, chunk_delay=0.2)  # ~20 KB/s per connection

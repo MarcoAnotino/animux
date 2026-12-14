@@ -391,7 +391,11 @@ def probe_hls_throughput(
                 variant[1], referer, max(0.1, deadline - clock()), origin
             )
         media = _media_segments(text, base_url)
-    except Exception:
+    except Exception as exc:
+        if _timed_out(exc):
+            # The stream's own server did not even send its playlist in time: slow, not
+            # broken. Unmeasured would be accepted as is ("sin medir" on the phone, 13-dic).
+            return HlsThroughput(True, bytes_per_second=0.0, required_bytes_per_second=1.0)
         return HlsThroughput(False)
     if not media or "#EXT-X-BYTERANGE" in text:
         return HlsThroughput(False)
