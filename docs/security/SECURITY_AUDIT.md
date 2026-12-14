@@ -67,6 +67,7 @@ hostil (ver `THREAT_MODEL.md`).
 | SEC-19 | Low | Bloques `except: pass` en rutas de respaldo de red | Abierto |
 | SEC-25 | Informational | Descargas sin conexión y respaldo de biblioteca: nueva superficie revisada | Controlado (falta ver la pantalla de bloqueo) |
 | SEC-26 | Informational | Inicio con listas en línea (AniList y portadas de AnimeAV1/JKAnime): nueva superficie revisada | Controlado |
+| SEC-27 | Informational | Medición en paralelo de los servidores de un episodio: más conexiones simultáneas a los proveedores | Controlado |
 | SEC-20 | Informational | Llave de cliente de mkissa en el script | Aceptado (no es un secreto del usuario) |
 | SEC-21 | Informational | La salida de `ani-skip` se pasa sin comillas a mpv a propósito | Aceptado |
 | SEC-22 | Informational | La caché de subtítulos en Android nunca se poda | Aceptado (Android gestiona `cacheDir`) |
@@ -293,6 +294,19 @@ hostil (ver `THREAT_MODEL.md`).
 - **Residual:** si un sitio cambia su HTML, la fila de últimos episodios desaparece hasta actualizar el parser; el usuario no ve un error.
 - **Pruebas:** `tests/test_home_feed.py` (11), `HomeFeedTests` en `tests/test_mobile_api.py` (13), `HomeFeedJsonTest` (10), `HomeViewModelTest` (+9), `SearchViewModelTest.presearchRunsOnceAndSkipsBlank`, `IframeVideoRegexTests` (2).
 - **Severidad:** Informational · **Estado:** Controlado
+
+### SEC-27 — Medir los servidores de un episodio a la vez (revisión de nueva superficie)
+
+- **Qué cambia:** al abrir un episodio se resuelven y miden hasta 4 servidores de la misma fuente al mismo tiempo, en lugar de quedarse con el primero que responde (`extractors/__init__.py`, `_race_servers`). También se miden los archivos directos (mp4) con una sola conexión (`streaming.probe_progressive_throughput`).
+- **Superficie nueva:** más peticiones simultáneas a sitios que ya se usaban (hasta 4 servidores × 3 segmentos). No hay dominios, dependencias ni permisos nuevos.
+- **Controles:**
+  - Toda petición sigue pasando por `safe_urlopen` (solo http/https, sin TLS desactivado) y la URL ganadora sigue validándose en `mobile_api.episode` (SEC-07).
+  - Límites fijos: 4 servidores, 8 s para obtener los enlaces, 4,5 s para medir cada uno, 4 MB como máximo por archivo directo y 512 KB por segmento HLS.
+  - Los hilos de la carrera son daemon y cada petición tiene su propio tiempo límite: un servidor colgado no bloquea el episodio ni el cierre del programa.
+  - Los errores de cada servidor se registran con `_record_error`, que oculta URLs y tokens.
+  - La página del episodio se guarda 2 minutos solo en memoria, para no descargarla una vez por servidor.
+- **Riesgo residual:** la medición es una muestra de unos segundos; un CDN puede cambiar de velocidad durante el episodio. Un archivo directo se compara contra un episodio de 24 min: una película parece más exigente de lo que es (error del lado seguro).
+- **Pruebas:** `ParallelServerRaceTests` (11), `ServerContextReuseTests` (2), `HlsThroughputProbeTests` (+3), `SpeedAwareSourceSelectionTests` (+1) en `tests/test_stream_speed_selection.py`; `HomeViewModelTest.feedIsAskedBeforeTheCover`.
 
 ### SEC-15 — Dependencias de escritorio sin fijar y vulnerables en el equipo
 - **Categoría OWASP:** MASVS-CODE-3 / Mobile Top 10 M2 (cadena de suministro)

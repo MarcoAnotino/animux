@@ -17,6 +17,12 @@ Upstream base: pystardust/ani-cli
   downloaded in parallel and compared to the stream's real bitrate; slow CDNs
   make Animux try up to two more sources at the same quality.
   `ANIMUX_SPEED_CHECK=0` disables it.
+- **Fastest server per source** — a source's servers are resolved and measured
+  at once and the highest quality that keeps up wins. On 2026-12-13 JKAnime's
+  720p server streamed at 60-97x while its 1080p servers stalled at 0.2-0.5x;
+  episodes now start in 4-8 s on the server that does not stall, instead of
+  ~15 s on one that did. Direct files are measured too, and a CDN that sends
+  nothing in time counts as 0x.
 
 ### Changed
 - **Origin header is explicit** — the prefetch proxy no longer derives `Origin`

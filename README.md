@@ -325,10 +325,15 @@ while players download HLS segments one at a time. Animux therefore:
   that downloads the next segments in parallel (same bytes, same quality;
   memory only; it exits after 15 idle minutes). Disable with
   `ANIMUX_HLS_PREFETCH=0`.
-* measures, before playback, how fast three segments download in parallel
-  compared to the stream's real bitrate. When a CDN cannot keep up, it tries up
-  to two more sources at the same quality and keeps the fastest. A web-player
-  fallback never replaces a native stream. Disable with `ANIMUX_SPEED_CHECK=0`.
+* measures, before playback, how fast each stream downloads compared to its
+  real bitrate: three HLS segments in parallel, or a direct file (mp4) over one
+  connection as the player reads it. A source's servers (up to four) are
+  resolved and measured at the same time, and the highest-quality one that
+  keeps up (at least 1.2x its bitrate) wins; when none does, it tries up to two
+  more sources and keeps the fastest, and after 15 s it stops searching and
+  plays the best one found. A CDN that sends nothing while it is measured
+  counts as 0x. A web-player fallback never replaces a native stream. Disable
+  with `ANIMUX_SPEED_CHECK=0` (then the first server to answer is used).
  Explicit numeric quality remains
 unchanged. Detached players can only be verified as successfully launched;
 that is not confirmation that playback continued.
