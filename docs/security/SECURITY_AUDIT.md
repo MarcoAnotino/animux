@@ -301,13 +301,17 @@ hostil (ver `THREAT_MODEL.md`).
 - **Superficie nueva:** más peticiones simultáneas a sitios que ya se usaban (hasta 4 servidores × 3 segmentos). No hay dominios, dependencias ni permisos nuevos.
 - **Controles:**
   - Toda petición sigue pasando por `safe_urlopen` (solo http/https, sin TLS desactivado) y la URL ganadora sigue validándose en `mobile_api.episode` (SEC-07).
-  - Límites fijos: 4 servidores, 8 s para obtener los enlaces, 4,5 s para medir cada uno, 4 MB como máximo por archivo directo y 512 KB por segmento HLS.
-  - Los hilos de la carrera son daemon y cada petición tiene su propio tiempo límite: un servidor colgado no bloquea el episodio ni el cierre del programa.
+  - Límites fijos: 4 servidores, 8 s para obtener los enlaces, 4,5 s para medir cada uno, 4 MB como máximo por archivo directo y 512 KB por segmento HLS. La medición se corta antes si a los 0,75 s ya va a 1,5x o más.
+  - Al terminar la carrera se detienen las mediciones que quedaron a medias (`stop`), y la prueba HLS usa hilos daemon simples (no `ThreadPoolExecutor`, cuyos hilos Python espera al salir): un servidor colgado no bloquea el episodio ni el cierre del programa (`test_abandoned_probe_does_not_hold_the_program_exit`).
+  - Si ningún servidor da su enlace a tiempo, esa fuente se intenta a la manera anterior (sin tope total) en vez de descartarla: una red lenta no deja sin episodio.
+  - Con una transmisión lenta ya encontrada, no se buscan otras fuentes después de 8 s.
+  - **Datos móviles:** medir puede bajar hasta ~1,5 MB por servidor HLS (4 MB si es archivo directo) al abrir un episodio, antes ~1,5 MB por fuente; el corte temprano lo reduce cuando el servidor es rápido.
   - Los errores de cada servidor se registran con `_record_error`, que oculta URLs y tokens.
   - La página del episodio se guarda 2 minutos solo en memoria, para no descargarla una vez por servidor.
 - **Riesgo residual:** la medición es una muestra de unos segundos; un CDN puede cambiar de velocidad durante el episodio. Un archivo directo se compara contra un episodio de 24 min: una película parece más exigente de lo que es (error del lado seguro).
 - **Inicio y splash (mismo cambio):** el logo del sistema se mantiene hasta que Inicio está listo, como máximo 4 s (`SplashGate`); solo en un arranque nuevo. Las listas guardadas de hasta 24 h se muestran primero (`home_feed(..., allow_stale=True)`): son las mismas que ya se mostraban sin conexión, validadas otra vez en `Json.homeFeed`.
-- **Pruebas:** `ParallelServerRaceTests` (11), `ServerContextReuseTests` (2), `HlsThroughputProbeTests` (+3), `SpeedAwareSourceSelectionTests` (+1) en `tests/test_stream_speed_selection.py`; `HomeViewModelTest.feedIsAskedBeforeTheCover`.
+- **Pruebas:** `ParallelServerRaceTests` (11), `ReviewFindingTests` (4), `ServerContextReuseTests` (2), `HlsThroughputProbeTests` (+3), `SpeedAwareSourceSelectionTests` (+1) en `tests/test_stream_speed_selection.py`; `tests/test_mobile_api.py` (+3 `allow_stale`); `SplashGateTest` (2), `HomeViewModelTest` (+5), `HomeFeedJsonTest.staleFlagIsRead`.
+- **Pendiente:** antes de Android 12 no hay logo del sistema: la espera (máx. 4 s) se ve como pantalla oscura.
 
 ### SEC-15 — Dependencias de escritorio sin fijar y vulnerables en el equipo
 - **Categoría OWASP:** MASVS-CODE-3 / Mobile Top 10 M2 (cadena de suministro)

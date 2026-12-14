@@ -54,3 +54,12 @@ Causas:
 que Inicio tiene "continuar", "historial" y las listas, como mucho 4 s (`SplashGate`). Para que las
 listas estén en ~2 s, Inicio pide primero las guardadas aunque pasen de 30 min (`home_feed(...,
 allow_stale=True)`, hasta 24 h) y después, si eran viejas, las nuevas.
+
+## Ajustes tras medir y tras la revisión (mismo día)
+- Tiempos: 8 s para obtener los enlaces y 4,5 s para medir cada servidor (3 s daba falsos 0x).
+  Cuando uno ya va claramente bien, los demás tienen 1,5 s más; la medición se corta en cuanto un
+  servidor va a 1,5x o más (tras 0,75 s), así un 1080p fluido no pierde contra un 720p más rápido.
+- Con una transmisión lenta ya encontrada no se buscan otras fuentes pasados 8 s (Re:Monster ep 1:
+  la búsqueda extra costaba 14 s y acababa en el mismo servidor).
+- Si ningún servidor da su enlace a tiempo, la fuente se intenta a la manera anterior.
+- Peor caso por fuente: ~12,5 s.

@@ -337,7 +337,9 @@ def make_multi_source(name, servers, log, listing=True):
 
         def get_episode(self, ident, episode, dub=False):
             log.append(("single", name))
-            url = next(iter(servers.values()))[0]
+            url, wait = next(iter(servers.values()))
+            if isinstance(wait, Exception):
+                raise wait  # every server broken: the old way fails as well
             return {"url": url, "extractor": name, "ext": "m3u8"}
 
         def list_episode_servers(self, ident, episode, dub=False):
@@ -564,6 +566,118 @@ class ServerContextReuseTests(unittest.TestCase):
             site.list_episode_servers("jkanime:x", "1")
             site.list_episode_servers("jkanime:x", "1")
         self.assertEqual(Site.reads, 2)
+
+
+def throttled_hls(seg_size, seg_seconds=1.0, chunk_size=16_384, chunk_delay=0.0):
+    """A local HLS server: 8 segments of seg_size bytes, each seg_seconds long."""
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self):
+            path = self.path.split("?", 1)[0]
+            if path.endswith(".m3u8"):
+                lines = ["#EXTM3U", f"#EXT-X-TARGETDURATION:{int(seg_seconds)}"]
+                for index in range(8):
+                    lines += [f"#EXTINF:{seg_seconds},", f"seg{index}.ts"]
+                body = ("\n".join(lines + ["#EXT-X-ENDLIST"]) + "\n").encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            first, last = 0, seg_size - 1
+            header = self.headers.get("Range", "")
+            if header.startswith("bytes="):
+                start, _, end = header[6:].partition("-")
+                first, last = int(start), min(int(end or last), seg_size - 1)
+            length = last - first + 1
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {first}-{last}/{seg_size}")
+            self.send_header("Content-Length", str(length))
+            self.end_headers()
+            sent = 0
+            try:
+                while sent < length:
+                    size = min(chunk_size, length - sent)
+                    self.wfile.write(b"x" * size)
+                    self.wfile.flush()
+                    sent += size
+                    if chunk_delay:
+                        time.sleep(chunk_delay)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}/index.m3u8"
+
+
+class ReviewFindingTests(unittest.TestCase):
+    """Final review of 2026-12-13: leftover probes, 1080p losing to 720p, empty race."""
+
+    def serve(self, *args, **kwargs):
+        server, url = throttled_hls(*args, **kwargs)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return url
+
+    def test_probe_stops_when_the_race_is_over(self):
+        url = self.serve(2_000_000, chunk_size=4096, chunk_delay=0.2)  # ~20 KB/s per connection
+        stop = threading.Event()
+        threading.Timer(0.3, stop.set).start()
+        started = time.monotonic()
+        probe_hls_throughput(url, timeout=5.0, stop=stop)
+        self.assertLess(time.monotonic() - started, 1.5)
+
+    def test_abandoned_probe_does_not_hold_the_program_exit(self):
+        # The CLI waits for the extractor process to exit; a probe left running must not delay it.
+        url = self.serve(2_000_000, chunk_size=4096, chunk_delay=0.2)
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        script = (
+            "import sys, threading, time\n"
+            f"sys.path.insert(0, {root!r})\n"
+            "from extractors.streaming import probe_hls_throughput\n"
+            f"threading.Thread(target=probe_hls_throughput, args=({url!r},), kwargs={{'timeout': 8.0}}, daemon=True).start()\n"
+            "time.sleep(0.5)\n"
+        )
+        import subprocess
+        import sys
+        started = time.monotonic()
+        subprocess.run([sys.executable, "-I", "-c", script], check=True, timeout=30)
+        self.assertLess(time.monotonic() - started, 3.0)
+
+    def test_smooth_1080p_still_beats_faster_720p_with_the_real_probe(self):
+        import extractors
+        # 720p: 150 KB/s needed, unthrottled. 1080p: 500 KB/s needed, ~1 MB/s over three
+        # connections (2x): smooth, but reading 3 x 512 KB takes ~1.5 s.
+        fast_720 = self.serve(150_000)
+        smooth_1080 = self.serve(1_000_000, seg_seconds=2.0, chunk_size=16_384, chunk_delay=0.05)
+        log = []
+        extractor = AnimeExtractor((make_multi_source(
+            "jkanime", {"tengu": (fast_720, 0.0), "nika": (smooth_1080, 0.0)}, log
+        ),))
+        with mock.patch.object(extractors, "SMOOTH_GRACE_SECONDS", 1.0):
+            result = extractor.get_episode("Show", "1", title="Show", lang="es")
+        self.assertEqual(result["url"], smooth_1080)
+        self.assertGreater(result["cdn_ratio"], 1.2)
+
+    def test_source_whose_links_all_come_late_still_plays_the_old_way(self):
+        import extractors
+        log = []
+        extractor = AnimeExtractor((
+            make_multi_source("jkanime", {"a": ("https://a/m.m3u8", 0.5), "b": ("https://b/m.m3u8", 0.5)}, log),
+            make_multi_source("animeflv", {"c": ("https://c/m.m3u8", 0.0), "d": ("https://d/m.m3u8", 0.0)}, log),
+        ))
+        extractor.stream_probe = lambda url, referer="", **kw: HlsThroughput(True, 900_000, 200_000)
+        with mock.patch.object(extractors, "SERVER_RACE_SECONDS", 0.2):
+            result = extractor.get_episode("Show", "1", title="Show", lang="es")
+        self.assertEqual(result["extractor"], "jkanime")
+        self.assertIn(("single", "jkanime"), log)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@
 
 ## Global Constraints
 - `SUSTAINABLE_SPEED_RATIO = 1.2` and `SPEED_FALLBACK_SOURCES = 2` unchanged.
-- New constants in `extractors/__init__.py`: `MAX_RACED_SERVERS = 4`, `SERVER_RACE_SECONDS = 7.0`, `SERVER_PROBE_SECONDS = 3.0`.
+- New constants in `extractors/__init__.py`: `MAX_RACED_SERVERS = 4`, `SERVER_RACE_SECONDS = 8.0`, `SERVER_PROBE_SECONDS = 4.5`, `SMOOTH_GRACE_SECONDS = 1.5`, `EPISODE_SEARCH_SECONDS = 8.0` (tuned on real servers 13-dic; first written 7.0 / 3.0, no grace, no search cap).
 - New in `extractors/streaming.py`: `PROGRESSIVE_ASSUMED_SECONDS = 1440`.
 - `ANIMUX_SPEED_CHECK=0` keeps the old first-answer behaviour.
 - No new dependencies or permissions; every request through `safe_urlopen`.

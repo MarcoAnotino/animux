@@ -302,7 +302,36 @@ def _media_segments(text, base_url):
     return segments
 
 
-def _download_segment(url, referer, max_bytes, deadline, clock, origin=""):
+# A probe stops early once the answer is clear: after EARLY_VERDICT_SECONDS and
+# EARLY_VERDICT_BYTES, a stream already at EARLY_VERDICT_RATIO times its bitrate is smooth.
+# That keeps a smooth 1080p server from losing the race to a faster 720p one only because
+# it took longer to read its whole sample, and it spends less mobile data.
+EARLY_VERDICT_SECONDS = 0.75
+EARLY_VERDICT_BYTES = 262_144
+EARLY_VERDICT_RATIO = 1.5
+
+
+def _timed_out(exc):
+    reason = getattr(exc, "reason", None)  # urllib wraps connect timeouts in URLError
+    return isinstance(exc, TimeoutError) or isinstance(reason, TimeoutError)
+
+
+def _clearly_smooth(bytes_read, elapsed, required):
+    return (
+        required > 0
+        and elapsed >= EARLY_VERDICT_SECONDS
+        and bytes_read >= EARLY_VERDICT_BYTES
+        and bytes_read / elapsed >= EARLY_VERDICT_RATIO * required
+    )
+
+
+def _download_segment(
+    url, referer, max_bytes, deadline, clock, origin="", halt=None, progress=None,
+):
+    """Read up to max_bytes; stops at the deadline or when ``halt`` is set.
+
+    ``progress(read, total)`` is called after the headers and after every chunk.
+    """
     request = urllib.request.Request(
         url,
         headers={**_probe_headers(referer, origin), "Range": f"bytes=0-{max_bytes - 1}"},
@@ -318,13 +347,19 @@ def _download_segment(url, referer, max_bytes, deadline, clock, origin=""):
             total = int(content_range.rsplit("/", 1)[1])
         elif int(getattr(response, "status", 200) or 200) == 200:
             total = int(response.headers.get("Content-Length") or 0)
+        if progress is not None:
+            progress(read, total)
         while read < max_bytes and clock() < deadline:
+            if halt is not None and halt.is_set():
+                break
             chunk = response.read(min(16_384, max_bytes - read))
             if not chunk:
                 break
             if first_byte is None:
                 first_byte = clock()
             read += len(chunk)
+            if progress is not None:
+                progress(read, total)
     latency = (first_byte - started) if first_byte is not None else 0.0
     return read, total, latency
 
@@ -338,6 +373,7 @@ def probe_hls_throughput(
     max_bytes=524_288,
     timeout=6.0,
     clock=time.monotonic,
+    stop=None,
 ):
     """Measure parallel segment download speed against the real bitrate.
 
@@ -351,7 +387,9 @@ def probe_hls_throughput(
         text, base_url = _read_playlist(url, referer, timeout, origin)
         variant = _best_variant(text, base_url)
         if variant is not None:
-            text, base_url = _read_playlist(variant[1], referer, timeout, origin)
+            text, base_url = _read_playlist(
+                variant[1], referer, max(0.1, deadline - clock()), origin
+            )
         media = _media_segments(text, base_url)
     except Exception:
         return HlsThroughput(False)
@@ -360,52 +398,86 @@ def probe_hls_throughput(
 
     start = min(2, max(0, len(media) - segments))
     chosen = media[start:start + max(1, int(segments))]
-    executor = concurrent.futures.ThreadPoolExecutor(
-        max_workers=len(chosen), thread_name_prefix="animux-hls-probe"
-    )
-    began = clock()
-    try:
-        futures = [
-            executor.submit(
-                _download_segment, seg_url, referer, int(max_bytes), deadline,
-                clock, origin,
+    lock = threading.Lock()
+    reads = [0] * len(chosen)
+    totals = [0] * len(chosen)
+    latencies = [None] * len(chosen)
+    finished = [False] * len(chosen)
+    failed = [False] * len(chosen)
+    # Plain daemon threads, not a ThreadPoolExecutor: its workers are joined when Python
+    # exits, so an abandoned probe would hold the CLI's extractor process open.
+    halt = threading.Event()
+
+    def work(index, seg_url):
+        def report(read, total):
+            with lock:
+                reads[index], totals[index] = read, total
+        try:
+            read, total, latency = _download_segment(
+                seg_url, referer, int(max_bytes), deadline, clock, origin,
+                halt=halt, progress=report,
             )
-            for _, seg_url in chosen
-        ]
-        results = []
-        for (duration, _), future in zip(chosen, futures):
-            try:
-                results.append((duration,) + future.result(
-                    timeout=max(0.1, deadline - clock() + 1.0)
-                ))
-            except Exception:
-                continue
-    finally:
-        executor.shutdown(wait=False)
+            with lock:
+                reads[index], totals[index], latencies[index] = read, total, latency
+        except Exception as exc:
+            if not _timed_out(exc):  # a timeout means "nothing arrived in time": slow, not broken
+                with lock:
+                    failed[index] = True
+        finally:
+            with lock:
+                finished[index] = True
+
+    began = clock()
+    for index, (_, seg_url) in enumerate(chosen):
+        threading.Thread(
+            target=work, args=(index, seg_url), daemon=True, name="animux-hls-probe"
+        ).start()
+
+    def required_now():
+        sized = [(totals[i], chosen[i][0]) for i in range(len(chosen)) if totals[i] > 0]
+        if sized:
+            return sum(size for size, _ in sized) / sum(duration for _, duration in sized)
+        return variant[0] / 8 if variant is not None else 0.0
+
+    while True:
+        if stop is not None and stop.is_set():
+            halt.set()
+            return HlsThroughput(False)  # the race is over: nobody needs this answer
+        with lock:
+            done = all(finished)
+            bytes_now = sum(reads)
+            required = required_now()
+        if done or clock() >= deadline + 1.0:
+            break
+        if _clearly_smooth(bytes_now, clock() - began, required):
+            break
+        halt.wait(0.05)
+    halt.set()
     elapsed = max(0.001, clock() - began)
 
-    bytes_read = sum(item[1] for item in results)
+    with lock:
+        bytes_read = sum(reads)
+        required = required_now()
+        every_request_failed = all(failed)
+        measured_latencies = [value for value in latencies if value is not None]
     if bytes_read == 0:
+        if every_request_failed:
+            return HlsThroughput(False)  # refused or broken, not measured
         # The playlist answered but no segment byte arrived before the deadline: that CDN
         # cannot stream right now. Report it as measured at zero, not as "unknown",
         # because an unmeasured stream is accepted as is.
         return HlsThroughput(
             True,
             bytes_per_second=0.0,
-            required_bytes_per_second=(variant[0] / 8) if variant else 1.0,
+            required_bytes_per_second=required if required > 0 else 1.0,
         )
-    sized = [item for item in results if item[2] > 0]
-    if sized:
-        required = sum(item[2] for item in sized) / sum(item[0] for item in sized)
-    elif variant is not None:
-        required = variant[0] / 8
-    else:
+    if required <= 0:
         return HlsThroughput(False)
     return HlsThroughput(
         True,
         bytes_per_second=bytes_read / elapsed,
         required_bytes_per_second=required,
-        latency=min(item[3] for item in results),
+        latency=min(measured_latencies) if measured_latencies else 0.0,
         bytes_read=bytes_read,
     )
 
@@ -418,22 +490,35 @@ def probe_progressive_throughput(
     max_bytes=4_194_304,
     timeout=3.0,
     clock=time.monotonic,
+    stop=None,
 ):
     """Measure a direct file (mp4) over one connection, as the player reads it.
 
     The bitrate it must keep up with is the file size over PROGRESSIVE_ASSUMED_SECONDS.
     Without a known size there is nothing to compare against: not ok.
     """
-    deadline = clock() + float(timeout)
+    began = clock()
+    deadline = began + float(timeout)
+    halt = threading.Event()
+
+    def report(read, total):
+        if stop is not None and stop.is_set():
+            halt.set()
+        elif total > 0 and _clearly_smooth(
+            read, clock() - began, total / PROGRESSIVE_ASSUMED_SECONDS
+        ):
+            halt.set()
+
     try:
         read, total, latency = _download_segment(
-            url, referer, int(max_bytes), deadline, clock, origin
+            url, referer, int(max_bytes), deadline, clock, origin,
+            halt=halt, progress=report,
         )
     except Exception:
         return HlsThroughput(False)
-    if total <= 0:
+    if total <= 0 or (stop is not None and stop.is_set()):
         return HlsThroughput(False)
-    elapsed = max(0.001, min(clock(), deadline) - (deadline - float(timeout)))
+    elapsed = max(0.001, min(clock(), deadline) - began)
     return HlsThroughput(
         True,
         bytes_per_second=read / elapsed,
@@ -443,8 +528,11 @@ def probe_progressive_throughput(
     )
 
 
-def probe_stream_throughput(url, referer="", *, origin="", hls=True, timeout=6.0):
-    """HLS streams are measured in parallel segments, direct files over one connection."""
+def probe_stream_throughput(url, referer="", *, origin="", hls=True, timeout=6.0, stop=None):
+    """HLS streams are measured in parallel segments, direct files over one connection.
+
+    ``stop`` (a threading.Event) ends the measurement early: set it when nobody needs it.
+    """
     if hls:
-        return probe_hls_throughput(url, referer, origin=origin, timeout=timeout)
-    return probe_progressive_throughput(url, referer, origin=origin, timeout=timeout)
+        return probe_hls_throughput(url, referer, origin=origin, timeout=timeout, stop=stop)
+    return probe_progressive_throughput(url, referer, origin=origin, timeout=timeout, stop=stop)

@@ -330,9 +330,11 @@ while players download HLS segments one at a time. Animux therefore:
   connection as the player reads it. A source's servers (up to four) are
   resolved and measured at the same time, and the highest-quality one that
   keeps up (at least 1.2x its bitrate) wins; when none does, it tries up to two
-  more sources and keeps the fastest, and after 15 s it stops searching and
+  more sources and keeps the fastest, and after 8 s it stops searching and
   plays the best one found. A CDN that sends nothing while it is measured
-  counts as 0x. A web-player fallback never replaces a native stream. Disable
+  counts as 0x. A measurement stops as soon as a server is clearly fast enough
+  (1.5x after 0.75 s), so a smooth 1080p server is not passed over for a faster
+  720p one. A web-player fallback never replaces a native stream. Disable
   with `ANIMUX_SPEED_CHECK=0` (then the first server to answer is used).
  Explicit numeric quality remains
 unchanged. Detached players can only be verified as successfully launched;
@@ -695,7 +697,7 @@ Below "continuar", Inicio shows what is new:
 
 The lists are kept for 30 minutes. On opening, the saved ones (up to a day old) show at once and fresher ones replace them when they arrive; offline the saved ones stay, or the sections are hidden. "continuar" and "historial" never wait for them.
 
-When the app starts, its logo stays on screen until Inicio has its sections, for at most 4 seconds, so it does not open on an empty Inicio.
+When the app starts, its logo stays on screen until Inicio has its sections, for at most 4 seconds, so it does not open on an empty Inicio (before Android 12, which has no system logo, a dark screen).
 
 ### Offline downloads
 

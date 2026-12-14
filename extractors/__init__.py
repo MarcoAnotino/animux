@@ -60,11 +60,13 @@ MAX_RACED_SERVERS = 4
 SERVER_RACE_SECONDS = 8.0  # to get each server's link
 SERVER_PROBE_SECONDS = 4.5  # then each one gets this long to be measured, even if it came late
 # Once one server is clearly smooth, the others get this long to finish their measurement.
-# A higher-quality server that keeps up is fast too, so it is usually done by then.
+# A smooth one is done by then: probes stop as soon as they read 1.5x the bitrate
+# (streaming.EARLY_VERDICT_*).
 SMOOTH_GRACE_SECONDS = 1.5
 # With a slow stream already in hand, no new source is tried after this long: searching every
-# site (some time out) took 30 s on 13-dic and only found slower ones.
-EPISODE_SEARCH_SECONDS = 15.0
+# site (some time out) took 30 s on 13-dic and only found slower ones (Re:Monster ep 1: 14 s
+# more, to end on the same server).
+EPISODE_SEARCH_SECONDS = 8.0
 
 SOURCE_LABELS = {
     "jkanime": "JKanime",
@@ -161,13 +163,15 @@ class _SpeedSelection:
             return max(self._slow, key=lambda item: item[0])[1]
         return None
 
-    def measure(self, result, timeout=None):
+    def measure(self, result, timeout=None, stop=None):
         """Measure one stream; None for a web player, which cannot be measured."""
         if _is_web_player_result(result):
             return None
         options = {"origin": result.get("origin", ""), "hls": _is_hls_result(result)}
         if timeout is not None:
             options["timeout"] = timeout
+        if stop is not None:
+            options["stop"] = stop
         measured = self._probe(result.get("url", ""), result.get("referer", ""), **options)
         ratio = getattr(measured, "ratio", None)
         if ratio is not None:
@@ -967,7 +971,10 @@ class AnimeExtractor:
             extractor, request_id, episode, dub, candidates[:MAX_RACED_SERVERS], speed
         )
         if not measured:
-            raise RuntimeError("ningún servidor devolvió un stream a tiempo")
+            # Nothing answered within the race (a slow network): do not drop a source that
+            # plays the old way, which has no overall deadline, only per-request timeouts.
+            result = extractor.get_episode(request_id, episode, dub=dub)
+            return speed.accept(extractor, result)
         return speed.consider(extractor, measured)
 
     def _race_servers(self, extractor, request_id, episode, dub, candidates, speed):
@@ -981,6 +988,7 @@ class AnimeExtractor:
         resolve_deadline = time.monotonic() + SERVER_RACE_SECONDS
         deadline = resolve_deadline + SERVER_PROBE_SECONDS
         finished = queue.Queue()
+        race_over = threading.Event()  # stops the measurements nobody will read
 
         def run(index, candidate):
             try:
@@ -989,7 +997,9 @@ class AnimeExtractor:
                 )
                 if time.monotonic() > resolve_deadline:
                     raise RuntimeError("el servidor respondió después del tiempo límite")
-                finished.put((index, result, speed.measure(result, timeout=SERVER_PROBE_SECONDS)))
+                finished.put((index, result, speed.measure(
+                    result, timeout=SERVER_PROBE_SECONDS, stop=race_over
+                )))
             except Exception as exc:
                 finished.put((index, exc, None))
 
@@ -1014,6 +1024,7 @@ class AnimeExtractor:
             ratio = getattr(measurement, "ratio", None)
             if ratio is not None and ratio >= SUSTAINABLE_SPEED_RATIO:
                 deadline = min(deadline, time.monotonic() + SMOOTH_GRACE_SECONDS)
+        race_over.set()
         measured.sort(key=lambda item: item[0])
         return [(result, measurement) for _, result, measurement in measured]
 
