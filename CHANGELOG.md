@@ -27,6 +27,10 @@ Upstream base: pystardust/ani-cli
 - **Titles spaced differently match** — "Re:Monster" now finds AnimeAV1's
   "Remonster" (same name once spaces and punctuation go; season, year and type
   must still agree).
+- **A title inside another is another work** — "Monster" no longer matches
+  "Re:Monster" (0.69 before), nor "Overlord" "Overlord II", nor a plain title its
+  "Season 2" or "7th Season". Extra words like "TV", "Season 1" or a year still
+  match.
 
 ### Changed
 - **Origin header is explicit** — the prefetch proxy no longer derives `Origin`

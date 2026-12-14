@@ -144,6 +144,23 @@ def _is_web_player_result(result):
     return str(result.get("ext") or "").lower() == "html"
 
 
+# Words that do not make a title another work when one title is the other plus them.
+_NEUTRAL_TITLE_WORDS = frozenset({"tv", "the", "anime", "season", "temporada", "part", "1", "1st"})
+_YEAR_WORD = re.compile(r"(?:19|20)[0-9]{2}")
+
+
+def _adds_meaningful_words(left_tokens, right_tokens):
+    """One title is the other plus words that change the work ("re", "ii", "7th", "2")."""
+    if left_tokens == right_tokens or not (
+        left_tokens < right_tokens or right_tokens < left_tokens
+    ):
+        return False
+    return any(
+        word not in _NEUTRAL_TITLE_WORDS and not _YEAR_WORD.fullmatch(word)
+        for word in left_tokens ^ right_tokens
+    )
+
+
 class _SpeedSelection:
     """Pick, among resolved streams, the best one whose CDN keeps up with the video.
 
@@ -318,9 +335,14 @@ class AnimeExtractor:
                 # Same name, only spaced differently: AnimeAV1's "Remonster" is "Re:Monster".
                 scores.append(1.0)
                 continue
-            sequence = difflib.SequenceMatcher(None, left, right).ratio()
             left_tokens = set(left.split())
             right_tokens = set(right.split())
+            if _adds_meaningful_words(left_tokens, right_tokens):
+                # "Monster" inside "Re:Monster", "Overlord" inside "Overlord II": another work
+                # or season, though nearly every letter matches (it scored 0.69-0.74).
+                scores.append(0.0)
+                continue
+            sequence = difflib.SequenceMatcher(None, left, right).ratio()
             token_score = (
                 len(left_tokens & right_tokens)
                 / len(left_tokens | right_tokens)
