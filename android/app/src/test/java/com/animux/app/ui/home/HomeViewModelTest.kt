@@ -215,4 +215,16 @@ class HomeViewModelTest {
         vm.refresh(); advanceUntilIdle()
         assertEquals(1, backend.detailsCalls.size)
     }
+
+    @Test fun feedIsAskedBeforeTheCover() = runTest {
+        // Both share one Python lane: the lists usually come from the phone's cache, the
+        // cover from the network, so the lists go first (measured: 5 s waiting on the cover).
+        val backend = FakeBackend()
+        backend.historyReply = { Reply.Ok(listOf(historyItem("a", title = "Re:Monster"))) }
+        backend.libraryReply = { Reply.Ok(listOf(entry("a", title = "Re:Monster", resume = Resume("1", 10.0, 100.0)))) }
+        backend.detailsReply = { Reply.Ok(Details("https://s4.anilist.co/x.jpg", "", 12)) }
+        HomeViewModel(backend, FakeSettings(), StandardTestDispatcher(testScheduler))
+        advanceUntilIdle()
+        assertEquals(listOf("homeFeed", "details"), backend.onlineCalls)
+    }
 }

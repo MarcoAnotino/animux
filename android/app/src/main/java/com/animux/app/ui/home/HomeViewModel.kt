@@ -96,10 +96,11 @@ class HomeViewModel(
                     loading = false, error = null,
                 )
             }
-            // The Python bridge runs one call at a time: the online parts go after the local ones
-            // so "continuar" never waits on the network.
-            loadCover(resumable?.title)
+            // The online parts go after the local ones so "continuar" never waits on the network.
+            // Lists before cover: they share one Python lane, and the lists usually come from the
+            // phone's cache while the cover always asks AniList.
             loadFeed(_state.value.mode)
+            loadCover(resumable?.title)
         }
     }
 

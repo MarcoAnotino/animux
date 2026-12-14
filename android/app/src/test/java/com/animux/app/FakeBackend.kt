@@ -40,8 +40,11 @@ open class FakeBackend : AnimuxBackend {
     override suspend fun sources(id: String, number: String, mode: Mode, title: String): Reply<List<SourceOption>> { calls += "sources:$number"; return sourcesReply(number) }
     override suspend fun servers(id: String, number: String, mode: Mode, title: String, source: String): Reply<List<ServerOption>> { calls += "servers:$number:$source"; return serversReply(number, source) }
     val detailsCalls = mutableListOf<String>()
+    /** Order of the online calls Inicio makes: "details" and "homeFeed". */
+    val onlineCalls = mutableListOf<String>()
     override suspend fun details(title: String): Reply<Details> {
         detailsCalls += title
+        onlineCalls += "details"
         if (detailsDelayMs > 0) kotlinx.coroutines.delay(detailsDelayMs)
         return detailsReply(title)
     }
@@ -59,6 +62,7 @@ open class FakeBackend : AnimuxBackend {
     override suspend fun backupImport(text: String): Reply<BackupCounts> { calls += "backupImport:$text"; return backupImportReply(text) }
     override suspend fun homeFeed(mode: Mode): Reply<HomeFeed> {
         homeFeedCalls += mode
+        onlineCalls += "homeFeed"
         if (homeFeedDelayMs > 0) kotlinx.coroutines.delay(homeFeedDelayMs)
         return homeFeedReply(mode)
     }
