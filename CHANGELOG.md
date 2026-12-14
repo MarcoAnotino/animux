@@ -22,7 +22,11 @@ Upstream base: pystardust/ani-cli
   720p server streamed at 60-97x while its 1080p servers stalled at 0.2-0.5x;
   episodes now start in 4-8 s on the server that does not stall, instead of
   ~15 s on one that did. Direct files are measured too, and a CDN that sends
-  nothing in time counts as 0x.
+  nothing in time counts as 0x, and so does a playlist that does not answer in
+  time (it used to pass as "sin medir").
+- **Titles spaced differently match** — "Re:Monster" now finds AnimeAV1's
+  "Remonster" (same name once spaces and punctuation go; season, year and type
+  must still agree).
 
 ### Changed
 - **Origin header is explicit** — the prefetch proxy no longer derives `Origin`

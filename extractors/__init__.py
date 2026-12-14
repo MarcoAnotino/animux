@@ -314,6 +314,10 @@ class AnimeExtractor:
             if incompatible or not left or not right:
                 scores.append(0.0)
                 continue
+            if left.replace(" ", "") == right.replace(" ", ""):
+                # Same name, only spaced differently: AnimeAV1's "Remonster" is "Re:Monster".
+                scores.append(1.0)
+                continue
             sequence = difflib.SequenceMatcher(None, left, right).ratio()
             left_tokens = set(left.split())
             right_tokens = set(right.split())
