@@ -13,14 +13,14 @@ import com.animux.app.ui.BottomBar
 import com.animux.app.ui.theme.AnimuxTheme
 
 @Composable
-fun AnimuxApp(backend: AnimuxBackend, settings: Settings) {
+fun AnimuxApp(backend: AnimuxBackend, settings: Settings, onHomeReady: () -> Unit = {}) {
     AnimuxTheme {
         val nav = rememberNavController()
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             bottomBar = { BottomBar(nav) },
         ) { padding ->
-            AnimuxNavHost(nav, backend, settings, Modifier.padding(padding))
+            AnimuxNavHost(nav, backend, settings, Modifier.padding(padding), onHomeReady)
         }
     }
 }

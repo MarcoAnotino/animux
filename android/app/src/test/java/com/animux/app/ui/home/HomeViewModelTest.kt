@@ -227,4 +227,45 @@ class HomeViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf("homeFeed", "details"), backend.onlineCalls)
     }
+
+    @Test fun savedListsShowAtOnceThenTheFreshOnes() = runTest {
+        val old = HomeFeed(emptyList(), listOf(FeedTitle("Old", "", "ep 1")), emptyList(), emptyList(), stale = true)
+        val fresh = HomeFeed(emptyList(), listOf(FeedTitle("New", "", "ep 2")), emptyList(), emptyList())
+        val backend = FakeBackend()
+        backend.homeFeedStaleReply = { Reply.Ok(old) }
+        backend.homeFeedReply = { Reply.Ok(fresh) }
+        backend.homeFeedDelayMs = 1_000
+        val vm = HomeViewModel(backend, FakeSettings(), StandardTestDispatcher(testScheduler))
+        advanceTimeBy(1_500)
+        assertEquals("Old", vm.state.value.feed.airing.single().title)
+        advanceUntilIdle()
+        assertEquals("New", vm.state.value.feed.airing.single().title)
+        assertEquals(listOf(true, false), backend.homeFeedAllowStale)
+    }
+
+    @Test fun freshSavedListsAreAskedOnce() = runTest {
+        val backend = FakeBackend()
+        HomeViewModel(backend, FakeSettings(), StandardTestDispatcher(testScheduler))
+        advanceUntilIdle()
+        assertEquals(listOf(true), backend.homeFeedAllowStale)
+    }
+
+    @Test fun homeIsReadyOnceLocalSectionsAndListsAreIn() = runTest {
+        val backend = FakeBackend()
+        backend.homeFeedDelayMs = 1_000
+        val vm = HomeViewModel(backend, FakeSettings(), StandardTestDispatcher(testScheduler))
+        advanceTimeBy(500)
+        assertFalse(vm.state.value.ready)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.ready)
+    }
+
+    @Test fun homeIsReadyEvenWhenEverythingFails() = runTest {
+        val backend = FakeBackend()
+        backend.historyReply = { Reply.Err("boom") }
+        backend.homeFeedReply = { Reply.Err("offline") }
+        val vm = HomeViewModel(backend, FakeSettings(), StandardTestDispatcher(testScheduler))
+        advanceUntilIdle()
+        assertTrue(vm.state.value.ready)
+    }
 }

@@ -88,6 +88,8 @@ data class HomeFeed(
     val airing: List<FeedTitle>,
     val trending: List<FeedTitle>,
     val upcoming: List<UpcomingTitle>,
+    /** Saved lists past their 30 minutes, shown at once while fresh ones are fetched. */
+    val stale: Boolean = false,
 ) {
     companion object {
         val EMPTY = HomeFeed(emptyList(), emptyList(), emptyList(), emptyList())

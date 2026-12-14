@@ -306,7 +306,9 @@ def _read_home_cache(path, max_age):
     return {name: cached[name] for name in _HOME_SECTIONS}
 
 
-def home_feed(lang, dub):
+def home_feed(lang, dub, allow_stale=False):
+    """Inicio's lists. allow_stale answers from a cache up to a day old without the network
+    (stale=True when it is past 30 min), so the app can show it at once and ask again."""
     try:
         lang, dub = _text(lang), bool(dub)
         if lang not in ("es", "en"):
@@ -315,6 +317,10 @@ def home_feed(lang, dub):
         cached = _read_home_cache(path, _HOME_FRESH_S)
         if cached is not None:
             return _ok(stale=False, **cached)
+        if allow_stale is True:
+            old = _read_home_cache(path, _HOME_STALE_S)
+            if old is not None:
+                return _ok(stale=True, **old)
         try:
             feed = _fetch_home(lang, dub)
         except OSError:

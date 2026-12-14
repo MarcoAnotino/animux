@@ -27,6 +27,9 @@ open class FakeBackend : AnimuxBackend {
     var homeFeedReply: (Mode) -> Reply<HomeFeed> = { Reply.Ok(HomeFeed.EMPTY) }
     var homeFeedDelayMs = 0L
     val homeFeedCalls = mutableListOf<Mode>()
+    /** Answer when the saved lists may be old (Inicio asks this first); null = same as [homeFeedReply]. */
+    var homeFeedStaleReply: ((Mode) -> Reply<HomeFeed>)? = null
+    val homeFeedAllowStale = mutableListOf<Boolean>()
 
     private fun <T> unused(): Reply<T> = Reply.Err("unused")
 
@@ -60,11 +63,12 @@ open class FakeBackend : AnimuxBackend {
     override suspend fun history(limit: Int) = historyReply()
     override suspend fun backupExport(): Reply<String> { calls += "backupExport"; return backupExportReply() }
     override suspend fun backupImport(text: String): Reply<BackupCounts> { calls += "backupImport:$text"; return backupImportReply(text) }
-    override suspend fun homeFeed(mode: Mode): Reply<HomeFeed> {
+    override suspend fun homeFeed(mode: Mode, allowStale: Boolean): Reply<HomeFeed> {
         homeFeedCalls += mode
+        homeFeedAllowStale += allowStale
         onlineCalls += "homeFeed"
         if (homeFeedDelayMs > 0) kotlinx.coroutines.delay(homeFeedDelayMs)
-        return homeFeedReply(mode)
+        return (if (allowStale) homeFeedStaleReply ?: homeFeedReply else homeFeedReply)(mode)
     }
 }
 

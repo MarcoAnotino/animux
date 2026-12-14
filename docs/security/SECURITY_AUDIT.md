@@ -306,6 +306,7 @@ hostil (ver `THREAT_MODEL.md`).
   - Los errores de cada servidor se registran con `_record_error`, que oculta URLs y tokens.
   - La página del episodio se guarda 2 minutos solo en memoria, para no descargarla una vez por servidor.
 - **Riesgo residual:** la medición es una muestra de unos segundos; un CDN puede cambiar de velocidad durante el episodio. Un archivo directo se compara contra un episodio de 24 min: una película parece más exigente de lo que es (error del lado seguro).
+- **Inicio y splash (mismo cambio):** el logo del sistema se mantiene hasta que Inicio está listo, como máximo 4 s (`SplashGate`); solo en un arranque nuevo. Las listas guardadas de hasta 24 h se muestran primero (`home_feed(..., allow_stale=True)`): son las mismas que ya se mostraban sin conexión, validadas otra vez en `Json.homeFeed`.
 - **Pruebas:** `ParallelServerRaceTests` (11), `ServerContextReuseTests` (2), `HlsThroughputProbeTests` (+3), `SpeedAwareSourceSelectionTests` (+1) en `tests/test_stream_speed_selection.py`; `HomeViewModelTest.feedIsAskedBeforeTheCover`.
 
 ### SEC-15 — Dependencias de escritorio sin fijar y vulnerables en el equipo

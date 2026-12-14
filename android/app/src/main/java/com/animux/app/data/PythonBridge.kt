@@ -41,7 +41,8 @@ interface AnimuxBackend {
     /** Replaces library and history with [text] after Python validates all of it. */
     suspend fun backupImport(text: String): Reply<BackupCounts>
     /** Inicio's online lists for [mode]; never an error for a network failure (empty lists instead). */
-    suspend fun homeFeed(mode: Mode): Reply<HomeFeed>
+    /** [allowStale]: answer from saved lists up to a day old, without the network. */
+    suspend fun homeFeed(mode: Mode, allowStale: Boolean = false): Reply<HomeFeed>
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -122,8 +123,10 @@ class PythonBridge(context: Context) : AnimuxBackend {
 
     override suspend fun backupImport(text: String) = call(Json::backupCounts, "backup_import", text)
 
-    override suspend fun homeFeed(mode: Mode) =
-        pythonCall(metadataDispatcher, Json::homeFeed) { module().callAttr("home_feed", mode.lang, mode.dub).toString() }
+    override suspend fun homeFeed(mode: Mode, allowStale: Boolean) =
+        pythonCall(metadataDispatcher, Json::homeFeed) {
+            module().callAttr("home_feed", mode.lang, mode.dub, allowStale).toString()
+        }
 }
 
 /**

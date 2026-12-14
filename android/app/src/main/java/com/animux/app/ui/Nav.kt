@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -164,7 +165,13 @@ fun NavHostController.navigateTab(route: String) {
 }
 
 @Composable
-fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, settings: Settings, modifier: Modifier = Modifier) {
+fun AnimuxNavHost(
+    nav: NavHostController,
+    backend: AnimuxBackend,
+    settings: Settings,
+    modifier: Modifier = Modifier,
+    onHomeReady: () -> Unit = {},
+) {
     // A title Inicio asked Buscar to search; Buscar takes it once. Not a route argument: tabs restore
     // their saved state, which could bring back an older query instead.
     var pendingSearch by rememberSaveable { mutableStateOf<String?>(null) }
@@ -173,6 +180,8 @@ fun AnimuxNavHost(nav: NavHostController, backend: AnimuxBackend, settings: Sett
             val vm: HomeViewModel = viewModel(factory = viewModelFactory {
                 initializer { HomeViewModel(backend, settings, Dispatchers.Main.immediate) }
             })
+            val homeReady = vm.state.collectAsState().value.ready
+            LaunchedEffect(homeReady) { if (homeReady) onHomeReady() }
             HomeScreen(
                 vm,
                 onSearch = { nav.navigateTab(Routes.BUSCAR) },

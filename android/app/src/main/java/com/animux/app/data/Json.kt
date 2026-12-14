@@ -125,6 +125,7 @@ object Json {
                 if (title.isEmpty() || day == null || day !in 1..31 || month !in MONTHS) null
                 else UpcomingTitle(title, feedImage(o), "%02d".format(day), month)
             }.distinctBy { it.title },
+            stale = root.optBoolean("stale", false),
         )
     }
 

@@ -118,4 +118,11 @@ class HomeFeedJsonTest {
         assertEquals("", image("https://tracker.example/pixel.gif"))
         assertEquals("", image("https://s4.anilist.co.evil.test/c.jpg"))
     }
+
+    @Test
+    fun staleFlagIsRead() {
+        val empty = """"latest":[],"airing":[],"trending":[],"upcoming":[]"""
+        assertEquals(true, ok("""{"ok":true,"stale":true,$empty}""").stale)
+        assertEquals(false, ok("""{"ok":true,$empty}""").stale)
+    }
 }

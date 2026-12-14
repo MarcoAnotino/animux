@@ -37,7 +37,12 @@ data class HomeState(
     val feed: HomeFeed = HomeFeed.EMPTY,
     val loading: Boolean = true,
     val error: String? = null,
-)
+    /** The lists answered once (with data, empty or failed). */
+    val feedSettled: Boolean = false,
+) {
+    /** Local sections and lists are in: the splash can make way for Inicio. */
+    val ready: Boolean get() = !loading && feedSettled
+}
 
 class HomeViewModel(
     private val backend: AnimuxBackend,
@@ -107,9 +112,15 @@ class HomeViewModel(
     private fun loadFeed(mode: Mode) {
         feedJob?.cancel()
         feedJob = scope.launch {
-            val reply = backend.homeFeed(mode)
-            // A failure keeps what is shown; Python already answers offline with cached or empty lists.
-            if (reply is Reply.Ok && settings.mode.value == mode) _state.update { it.copy(feed = reply.value) }
+            // Saved lists first (even past 30 min), so Inicio is full when the splash goes; then,
+            // if they were old, the fresh ones. A failure keeps what is shown: Python already
+            // answers offline with cached or empty lists.
+            val saved = backend.homeFeed(mode, allowStale = true)
+            if (settings.mode.value != mode) return@launch
+            _state.update { s -> if (saved is Reply.Ok) s.copy(feed = saved.value, feedSettled = true) else s.copy(feedSettled = true) }
+            if (saved !is Reply.Ok || !saved.value.stale) return@launch
+            val fresh = backend.homeFeed(mode, allowStale = false)
+            if (fresh is Reply.Ok && settings.mode.value == mode) _state.update { it.copy(feed = fresh.value) }
         }
     }
 

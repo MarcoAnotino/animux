@@ -447,6 +447,37 @@ class HomeFeedTests(unittest.TestCase):
         self.assertTrue(reply["stale"])
         self.assertEqual(reply["airing"][0]["title"], "K")
 
+    def test_allow_stale_answers_from_an_old_cache_without_the_network(self):
+        # Inicio shows the saved lists at once (behind the splash) and refreshes afterwards.
+        feed = {"latest": [], "airing": [{"title": "K", "image": "", "next_episode": "2",
+                                          "next_weekday": "jue"}], "trending": [], "upcoming": []}
+        with mock.patch.object(mobile_api, "_fetch_home", return_value=feed):
+            self.call("es", False)
+        old = time.time() - 3600
+        os.utime(mobile_api._home_cache_path("es", False), (old, old))
+        with mock.patch.object(mobile_api, "_fetch_home") as fetch:
+            reply = self.call("es", False, True)
+        fetch.assert_not_called()
+        self.assertTrue(reply["stale"])
+        self.assertEqual(reply["airing"][0]["title"], "K")
+
+    def test_allow_stale_still_fetches_when_there_is_no_cache(self):
+        feed = {"latest": [], "airing": [], "trending": [], "upcoming": []}
+        with mock.patch.object(mobile_api, "_fetch_home", return_value=feed) as fetch:
+            reply = self.call("es", False, True)
+        fetch.assert_called_once()
+        self.assertFalse(reply["stale"])
+
+    def test_allow_stale_ignores_a_cache_older_than_a_day(self):
+        feed = {"latest": [], "airing": [], "trending": [], "upcoming": []}
+        with mock.patch.object(mobile_api, "_fetch_home", return_value=feed):
+            self.call("es", False)
+        old = time.time() - 2 * 86400
+        os.utime(mobile_api._home_cache_path("es", False), (old, old))
+        with mock.patch.object(mobile_api, "_fetch_home", return_value=feed) as fetch:
+            self.call("es", False, True)
+        fetch.assert_called_once()
+
     def test_home_feed_offline_without_cache_is_empty_not_error(self):
         with mock.patch.object(mobile_api, "_fetch_home", side_effect=OSError("offline")):
             reply = self.call("en", False)

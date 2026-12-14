@@ -48,3 +48,9 @@ Causas:
 - Los hilos de la carrera son daemon y cada petición tiene su propio tiempo límite: un
   servidor colgado no bloquea la app ni el cierre del programa.
 - Más peticiones simultáneas a los mismos sitios (hasta 4 servidores): acotado.
+
+## Añadido (pedido del usuario, mismo día)
+"Utiliza la pantalla splash para cargar la vista del inicio": el logo del sistema se queda hasta
+que Inicio tiene "continuar", "historial" y las listas, como mucho 4 s (`SplashGate`). Para que las
+listas estén en ~2 s, Inicio pide primero las guardadas aunque pasen de 30 min (`home_feed(...,
+allow_stale=True)`, hasta 24 h) y después, si eran viejas, las nuevas.

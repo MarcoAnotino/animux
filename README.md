@@ -693,7 +693,9 @@ Below "continuar", Inicio shows what is new:
 - **últimos episodios** (sub es only): the episodes that just came out on JKAnime (AnimeAV1 if it fails), marked "nuevo" when they are from today. Tap one to play it.
 - **en emisión**, **tendencias** and **próximos estrenos**, from AniList. Tap a title to search it in Buscar.
 
-The lists are kept for 30 minutes. Offline, the last ones (up to a day old) are shown, or the sections are hidden. "continuar" and "historial" never wait for them.
+The lists are kept for 30 minutes. On opening, the saved ones (up to a day old) show at once and fresher ones replace them when they arrive; offline the saved ones stay, or the sections are hidden. "continuar" and "historial" never wait for them.
+
+When the app starts, its logo stays on screen until Inicio has its sections, for at most 4 seconds, so it does not open on an empty Inicio.
 
 ### Offline downloads
 
