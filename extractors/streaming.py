@@ -242,6 +242,10 @@ class HlsThroughput:
         return self.bytes_per_second / self.required_bytes_per_second
 
 
+# A direct file says how big it is but not how long: assume a TV episode (24 min). A longer
+# video (a movie) then looks more demanding than it is, so the error is on the safe side.
+PROGRESSIVE_ASSUMED_SECONDS = 1440
+
 _PROBE_USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"
@@ -381,8 +385,15 @@ def probe_hls_throughput(
     elapsed = max(0.001, clock() - began)
 
     bytes_read = sum(item[1] for item in results)
-    if not results or bytes_read == 0:
-        return HlsThroughput(False)
+    if bytes_read == 0:
+        # The playlist answered but no segment byte arrived before the deadline: that CDN
+        # cannot stream right now. Report it as measured at zero, not as "unknown",
+        # because an unmeasured stream is accepted as is.
+        return HlsThroughput(
+            True,
+            bytes_per_second=0.0,
+            required_bytes_per_second=(variant[0] / 8) if variant else 1.0,
+        )
     sized = [item for item in results if item[2] > 0]
     if sized:
         required = sum(item[2] for item in sized) / sum(item[0] for item in sized)
@@ -397,3 +408,43 @@ def probe_hls_throughput(
         latency=min(item[3] for item in results),
         bytes_read=bytes_read,
     )
+
+
+def probe_progressive_throughput(
+    url,
+    referer="",
+    *,
+    origin="",
+    max_bytes=4_194_304,
+    timeout=3.0,
+    clock=time.monotonic,
+):
+    """Measure a direct file (mp4) over one connection, as the player reads it.
+
+    The bitrate it must keep up with is the file size over PROGRESSIVE_ASSUMED_SECONDS.
+    Without a known size there is nothing to compare against: not ok.
+    """
+    deadline = clock() + float(timeout)
+    try:
+        read, total, latency = _download_segment(
+            url, referer, int(max_bytes), deadline, clock, origin
+        )
+    except Exception:
+        return HlsThroughput(False)
+    if total <= 0:
+        return HlsThroughput(False)
+    elapsed = max(0.001, min(clock(), deadline) - (deadline - float(timeout)))
+    return HlsThroughput(
+        True,
+        bytes_per_second=read / elapsed,
+        required_bytes_per_second=total / PROGRESSIVE_ASSUMED_SECONDS,
+        latency=latency,
+        bytes_read=read,
+    )
+
+
+def probe_stream_throughput(url, referer="", *, origin="", hls=True, timeout=6.0):
+    """HLS streams are measured in parallel segments, direct files over one connection."""
+    if hls:
+        return probe_hls_throughput(url, referer, origin=origin, timeout=timeout)
+    return probe_progressive_throughput(url, referer, origin=origin, timeout=timeout)

@@ -6,7 +6,13 @@ import unittest
 from unittest import mock
 
 from extractor import AnimeExtractor
-from extractors.streaming import HlsThroughput, probe_hls_throughput, probe_stream
+from extractors.streaming import (
+    HlsThroughput,
+    PROGRESSIVE_ASSUMED_SECONDS,
+    probe_hls_throughput,
+    probe_progressive_throughput,
+    probe_stream,
+)
 
 
 SEGMENT_SIZE = 200_000  # one-second segments -> 200 KB/s real bitrate
@@ -36,6 +42,23 @@ class RateLimitedUpstream(http.server.BaseHTTPRequestHandler):
                 lines += ["#EXTINF:1.0,", f"seg{index}.ts"]
             lines.append("#EXT-X-ENDLIST")
             return self._send(200, ("\n".join(lines) + "\n").encode())
+        if path.endswith(".mp4") or path.endswith(".bin"):
+            size = 1_440_000  # 1000 B/s over an assumed 24-minute episode
+            if path.endswith(".bin"):
+                self.send_response(200)  # no Content-Length, no Content-Range
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(b"x" * 65_536)
+                return None
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes 0-{size - 1}/{size}")
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            try:
+                self.wfile.write(b"x" * size)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return None
         if path.endswith(".ts"):
             first, last = 0, SEGMENT_SIZE - 1
             header = self.headers.get("Range", "")
@@ -114,6 +137,33 @@ class HlsThroughputProbeTests(unittest.TestCase):
 
     def test_unreachable_stream_is_not_ok(self):
         result = probe_hls_throughput("http://127.0.0.1:9/master.m3u8", timeout=0.5)
+        self.assertFalse(result.ok)
+        self.assertIsNone(result.ratio)
+
+    def test_stalled_segments_count_as_zero_speed(self):
+        # The playlist answers but no segment byte arrives in time: that CDN cannot
+        # stream, so it must not pass as "unmeasured" (which is accepted as is).
+        RateLimitedUpstream.chunk_delay = 5.0
+        RateLimitedUpstream.chunk_size = 1
+        try:
+            result = probe_hls_throughput(self.url, max_bytes=65_536, timeout=0.6)
+        finally:
+            RateLimitedUpstream.chunk_size = 8192
+        self.assertTrue(result.ok)
+        self.assertEqual(result.ratio, 0.0)
+
+    def test_progressive_probe_uses_file_size_over_episode_length(self):
+        url = self.url.replace("master.m3u8", "video.mp4")
+        result = probe_progressive_throughput(url, max_bytes=262_144, timeout=2.0)
+        self.assertTrue(result.ok)
+        self.assertAlmostEqual(
+            result.required_bytes_per_second, 1_440_000 / PROGRESSIVE_ASSUMED_SECONDS
+        )
+        self.assertGreater(result.ratio, 1.2)
+
+    def test_progressive_probe_without_size_is_not_ok(self):
+        url = self.url.replace("master.m3u8", "video.bin")
+        result = probe_progressive_throughput(url, timeout=1.0)
         self.assertFalse(result.ok)
         self.assertIsNone(result.ratio)
 
